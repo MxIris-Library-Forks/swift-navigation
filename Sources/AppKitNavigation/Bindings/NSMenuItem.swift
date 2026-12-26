@@ -7,6 +7,28 @@ extension NSMenuItem: TargetActionProtocol, @unchecked @retroactive Sendable {}
 // NB: A menu item is not isolated to the main actor, but bindings are.
 @MainActor
 extension NSMenuItem {
+    /// Creates a menu item with the specified title that runs a closure when the user chooses it.
+    ///
+    /// ```swift
+    /// menu.addItem(
+    ///   NSMenuItem(title: "Reload", keyEquivalent: "r") { [unowned self] _ in model.reload() }
+    /// )
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - title: The title of the menu item.
+    ///   - keyEquivalent: The key equivalent of the menu item.
+    ///   - handler: The closure to run, which gets the menu item. See
+    ///     ``TargetActionProtocol/addAction(_:)`` for adding more.
+    public convenience init(
+        title: String,
+        keyEquivalent: String = "",
+        handler: @escaping (_ menuItem: NSMenuItem) -> Void
+    ) {
+        self.init(title: title, action: nil, keyEquivalent: keyEquivalent)
+        addAction { menuItem in handler(menuItem) }
+    }
+
     /// Creates a menu item with the specified title whose checkmark follows a binding.
     ///
     /// - Parameters:

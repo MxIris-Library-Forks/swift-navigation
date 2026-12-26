@@ -78,6 +78,7 @@
     case outlineView
     case collectionView
     case collectionViewItems
+    case menu
     case savePanel
     case openPanel
     case window
@@ -163,6 +164,10 @@
           items: { ["first", "second"] }, id: \.self, section: 0, dataSource: dataSource
         )
         control = collectionView
+      case .menu:
+        let menu = NSMenu()
+        token = menu.bindItems { menu in menu.addItem(.separator()) }
+        control = menu
       case .savePanel:
         @UIBinding var url: URL?
         let savePanel = NSSavePanel()

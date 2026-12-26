@@ -119,6 +119,7 @@ class MenusViewController: XiblessViewController<NSView>, AppKitCaseStudy {
     }
   }
 
+  @MainActor
   @Observable
   class Model {
     var recentDocuments = ["Budget", "Itinerary"]

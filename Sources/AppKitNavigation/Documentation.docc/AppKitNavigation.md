@@ -22,6 +22,33 @@ windows(items: $model.openNotes) { [unowned self] note in
 }
 ```
 
+### Lists and menus
+
+What a table, a collection view or a menu shows follows a model as well. Give a diffable data source
+a closure that returns the items, and rows come, go and move with them. A row whose item changed is
+configured again, while the selection, the text being edited and all the other cells are left alone:
+
+```swift
+dataSource = NSTableViewDiffableDataSource(
+  tableView: tableView,
+  items: { [unowned self] in model.visibleTracks },
+  section: 0
+) { [unowned self] tableView, column, row, track in
+  makeCell(for: track, in: tableView)
+}
+```
+
+A closure fills a menu, and fills it again whenever something it reads changes, even while the menu
+is open. A command is enabled for as long as its closure returns `true`:
+
+```swift
+statusItem.menu = NSMenu { [unowned self] menu in
+  let pauseItem = NSMenuItem(title: "Pause") { [unowned self] _ in model.pause() }
+  pauseItem.bind(isEnabled: { [unowned self] in model.isPlaying })
+  menu.addItem(pauseItem)
+}
+```
+
 ### Observing from a view or view controller
 
 `observe` called on an object keeps its observation for as long as the object lives, and never
@@ -88,6 +115,9 @@ to something that can outlive the object, capture the object `weak` instead.
 - ``AppKit/NSTableView``
 - ``AppKit/NSOutlineView``
 - ``AppKit/NSCollectionView``
+- ``AppKit/NSTableViewDiffableDataSource``
+- ``AppKit/NSCollectionViewDiffableDataSource``
+- ``AppKit/NSMenu``
 - ``AppKit/NSMenuItem``
 - ``AppKit/NSGestureRecognizer``
 - ``AppKit/NSSplitViewItem``

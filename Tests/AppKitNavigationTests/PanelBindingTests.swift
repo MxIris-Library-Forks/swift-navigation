@@ -190,6 +190,56 @@
       XCTAssertEqual(chosenURL, confirmedURL)
     }
 
+    /// The closure gets the choice where a binding would be written: before `onDismiss`.
+    @MainActor
+    func testConfirmingAnOpenPanelSheetHandsTheChosenURLsOver() {
+      let host = makeHost()
+      let confirmedURLs = [Self.makeUniqueURL(), Self.makeUniqueURL()]
+      @UIBinding var isPresented = false
+      @UIBinding var boundURLs: [URL] = []
+      let events = Recorded<[String]>([])
+      let openPanel = NSOpenPanel(onChooseURLs: { urls in
+        events.value.append("chose \(urls == confirmedURLs)")
+      })
+      openPanel.bind(urls: $boundURLs)
+      host.window.sheet(isPresented: $isPresented, onDismiss: { events.value.append("dismissed") }) {
+        openPanel
+      }
+
+      isPresented = true
+      XCTAssertTrue(
+        waitUntil(timeout: 8) { host.window.attachedSheet === openPanel },
+        "The open panel never appeared as a sheet"
+      )
+      guard confirm(openPanel, choosing: confirmedURLs) else { return }
+
+      XCTAssertTrue(waitUntil(timeout: 5) { events.value.count == 2 })
+      XCTAssertEqual(events.value, ["chose true", "dismissed"])
+      XCTAssertEqual(boundURLs, confirmedURLs)
+    }
+
+    @MainActor
+    func testConfirmingAndCancellingASavePanelSheetWithAClosure() {
+      let host = makeHost()
+      let confirmedURL = Self.makeUniqueURL()
+      @UIBinding var isPresented = false
+      let chosenURLs = Recorded<[URL]>([])
+      let savePanel = NSSavePanel(onChooseURL: { url in chosenURLs.value.append(url) })
+      host.window.sheet(isPresented: $isPresented) { savePanel }
+
+      isPresented = true
+      XCTAssertTrue(waitUntil(timeout: 8) { host.window.attachedSheet === savePanel })
+      savePanel.cancel(nil)
+      XCTAssertTrue(waitUntil(timeout: 5) { !isPresented && host.window.attachedSheet == nil })
+      XCTAssertEqual(chosenURLs.value, [])
+
+      isPresented = true
+      XCTAssertTrue(waitUntil(timeout: 8) { host.window.attachedSheet === savePanel })
+      guard confirm(savePanel, choosing: [confirmedURL]) else { return }
+      XCTAssertTrue(waitUntil(timeout: 5) { !isPresented })
+      XCTAssertEqual(chosenURLs.value, [confirmedURL])
+    }
+
     /// Ends `panel` the way the panel service does once the user has confirmed `urls`, and returns
     /// whether it could.
     ///

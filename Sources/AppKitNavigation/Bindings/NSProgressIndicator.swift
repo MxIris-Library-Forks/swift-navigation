@@ -20,12 +20,29 @@ extension NSProgressIndicator {
   /// - Returns: A cancel token.
   @discardableResult
   public func bind(isAnimated: UIBinding<Bool>) -> ObserveToken {
+    bind(isAnimated: { isAnimated.wrappedValue })
+  }
+
+  /// Animates the progress indicator while a closure returns `true`, and follows what the closure
+  /// reads.
+  ///
+  /// The closure can read what a model only computes, which no binding could provide:
+  ///
+  /// ```swift
+  /// spinner.isDisplayedWhenStopped = false
+  /// spinner.bind(isAnimated: { [unowned self] in model.isLoading })
+  /// ```
+  ///
+  /// - Parameter isAnimated: A closure that returns whether the indicator should animate.
+  /// - Returns: A cancel token.
+  @discardableResult
+  public func bind(isAnimated: @escaping () -> Bool) -> ObserveToken {
     unbindIsAnimated()
     let boundAnimation = BoundAnimation()
     self.boundAnimation = boundAnimation
     let token = observe { [weak self] in
       guard let self else { return }
-      boundAnimation.isAnimated = isAnimated.wrappedValue
+      boundAnimation.isAnimated = isAnimated()
       updateAnimation()
     }
     // NB: The token has to be retained by the progress indicator itself. Returning a freshly
@@ -46,7 +63,7 @@ extension NSProgressIndicator {
     return observationToken
   }
 
-  /// Cancels the connection established by ``bind(isAnimated:)``.
+  /// Cancels the connection established by one of the `bind(isAnimated:)` methods.
   public func unbindIsAnimated() {
     isAnimatedToken?.cancel()
     isAnimatedToken = nil
@@ -63,7 +80,7 @@ extension NSProgressIndicator {
   ///
   /// The value counts in the progress indicator's own range, from `minValue` to `maxValue`, which
   /// is 0 to 100 unless you change it. An indeterminate progress indicator animates, unless
-  /// ``bind(isAnimated:)`` is in place too, which then decides on its own.
+  /// `bind(isAnimated:)` is in place too, which then decides on its own.
   ///
   /// Progress only goes one way, from the model to the progress indicator, so this takes a
   /// closure rather than a binding, which a property the model computes could not provide.
@@ -96,7 +113,7 @@ extension NSProgressIndicator {
     valueToken = nil
   }
 
-  /// Starts or stops the animation: as ``bind(isAnimated:)`` has it, and otherwise for as long as
+  /// Starts or stops the animation: as `bind(isAnimated:)` has it, and otherwise for as long as
   /// the progress is indeterminate.
   private func updateAnimation() {
     if boundAnimation?.isAnimated ?? isIndeterminate {
@@ -106,7 +123,7 @@ extension NSProgressIndicator {
     }
   }
 
-  /// The value ``bind(isAnimated:)`` applied last, while it is in place.
+  /// The value `bind(isAnimated:)` applied last, while it is in place.
   private var boundAnimation: BoundAnimation? {
     get { objc_getAssociatedObject(self, Self.boundAnimationKey) as? BoundAnimation }
     set {
@@ -141,7 +158,7 @@ extension NSProgressIndicator {
   private static let isAnimatedTokenKey = malloc(1)!
 }
 
-/// What one ``AppKit/NSProgressIndicator/bind(isAnimated:)`` has to say about the animation, told
+/// What one `bind(isAnimated:)` has to say about the animation, told
 /// apart from another's by identity.
 @MainActor
 private final class BoundAnimation {

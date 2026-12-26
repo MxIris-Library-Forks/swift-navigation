@@ -7,6 +7,28 @@ extension NSMenuItem: TargetActionProtocol, @unchecked @retroactive Sendable {}
 // NB: A menu item is not isolated to the main actor, but bindings are.
 @MainActor
 extension NSMenuItem {
+    /// Creates a menu item with the specified title that runs a closure when the user chooses it.
+    ///
+    /// ```swift
+    /// menu.addItem(
+    ///   NSMenuItem(title: "Reload", keyEquivalent: "r") { [unowned self] _ in model.reload() }
+    /// )
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - title: The title of the menu item.
+    ///   - keyEquivalent: The key equivalent of the menu item.
+    ///   - handler: The closure to run, which gets the menu item. See
+    ///     ``TargetActionProtocol/addAction(_:)`` for adding more.
+    public convenience init(
+        title: String,
+        keyEquivalent: String = "",
+        handler: @escaping (_ menuItem: NSMenuItem) -> Void
+    ) {
+        self.init(title: title, action: nil, keyEquivalent: keyEquivalent)
+        addAction { menuItem in handler(menuItem) }
+    }
+
     /// Creates a menu item with the specified title whose checkmark follows a binding.
     ///
     /// - Parameters:
@@ -102,6 +124,47 @@ extension NSMenuItem {
         ) { menuItem, isOn, _ in
             menuItem.appKitNavigationIsOn = isOn
         }
+    }
+
+    /// Enables the menu item while a closure returns `true`, and follows what the closure reads.
+    ///
+    /// ```swift
+    /// let resetItem = NSMenuItem(title: "Reset") { [unowned self] _ in model.reset() }
+    /// resetItem.bind(isEnabled: { [unowned self] in model.canReset })
+    /// ```
+    ///
+    /// The item changes as soon as the model does, also in an open menu, and whether or not the menu
+    /// enables its items automatically. If the item has a target of its own that validates it, the
+    /// item is enabled only while both agree, as long as the menu's `autoenablesItems` is on.
+    ///
+    /// This also works for an item with a submenu. Set a `target` and an `action` of your own, or a
+    /// `submenu`, before calling this.
+    ///
+    /// - Parameter isEnabled: A closure that returns whether the menu item is enabled.
+    /// - Returns: A cancel token.
+    @discardableResult
+    public func bind(isEnabled: @escaping () -> Bool) -> ObserveToken {
+        // NB: An item with a submenu has the submenu for a target, and is not validated.
+        if action != nil, submenu == nil {
+            _ = createActionProxyIfNeeded()
+        }
+        return EnabledCondition.bind(\.isEnabled, of: self, to: isEnabled) { item, isConditionMet in
+            // NB: Outside a menu, there is no telling whether the item is going to be validated. If
+            //     it is, that happens before the menu opens.
+            if isConditionMet, item.menu?.autoenablesItems == true,
+                let actionProxy = item.actionProxy
+            {
+                item.isEnabled = actionProxy.validateMenuItem(item)
+            } else {
+                item.isEnabled = isConditionMet
+            }
+        }
+    }
+
+    /// Removes the connection established by ``bind(isEnabled:)``. The menu item stays as it is until
+    /// it is validated again.
+    public func unbindIsEnabled() {
+        removeBinding(to: \NSMenuItem.isEnabled)
     }
 
     // NB: Exposed to Objective-C so the binding can observe it, and named after the library so

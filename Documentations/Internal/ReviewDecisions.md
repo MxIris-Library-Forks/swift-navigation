@@ -41,6 +41,12 @@
 - **理由**：判断结束要等被弹出的视图控制器的窗口不再可见。只有动画器在关闭时既不移除视图、也不关窗口才会卡住，而这样的动画器本身就把被关闭的视图留在了界面上。`main` 上交换方法时，报告关闭之后也是等同一个条件，提案 [0005-appkit-presentation-redesign](../Evolutions/0005-appkit-presentation-redesign.md) 有意这样定，好让有动画时 `onDismiss` 也在内容下屏之后才运行。
 - **复查条件**：出现合理的动画器需要把视图留在窗口里时。
 
+### 挤进溢出菜单的工具栏项查不到启用条件，照样能点
+
+- **裁决**：误报。（2026-12-26）
+- **理由**：担心 AppKit 用溢出菜单里的那个 `NSMenuItem` 去问目标，而启用条件挂在工具栏项上。在 macOS 26.6.2 与 27.2.1 上测试，溢出菜单的项以 AppKit 自己的 `NSToolbarClippedItemsIndicator` 为目标，由它照工具栏项的方式（`validateToolbarItem(_:)`）去问，条件照常生效。
+- **复查条件**：给工具栏项设了自己的 `menuFormRepresentation`，并把目标指向库的代理时。
+
 ## 暂缓处理
 
 ### 上游 `UIKitNavigation` 的 `UITextField` 选区绑定同样把 UTF-16 偏移当成字符数

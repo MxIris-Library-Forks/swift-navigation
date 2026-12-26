@@ -74,8 +74,13 @@
     case tableView
     case tableViewContextMenu
     case tableViewFocus
+    case tableViewItems
     case outlineView
     case collectionView
+    case collectionViewItems
+    case menu
+    case menuItemIsEnabled
+    case toolbarItemIsEnabled
     case savePanel
     case openPanel
     case window
@@ -124,6 +129,16 @@
         let tableView = NSTableView()
         token = tableView.contextMenu(itemIdentifier: { $0 }, update: { _, _ in })
         control = tableView
+      case .tableViewItems:
+        let tableView = NSTableView()
+        let dataSource = NSTableViewDiffableDataSource<Int, String>(tableView: tableView) {
+          _, _, _, _ in NSView()
+        }
+        Self.boundControls.append(dataSource)
+        token = tableView.bind(
+          items: { ["first", "second"] }, id: \.self, section: 0, dataSource: dataSource
+        )
+        control = tableView
       case .tableViewFocus:
         @UIBinding var isFocused = false
         let tableView = NSTableView()
@@ -141,6 +156,28 @@
           selection: $selection, indexPath: { _ in nil }, itemIdentifier: { _ in nil }
         )
         control = collectionView
+      case .collectionViewItems:
+        let collectionView = NSCollectionView()
+        let dataSource = NSCollectionViewDiffableDataSource<Int, String>(
+          collectionView: collectionView
+        ) { _, _, _ in NSCollectionViewItem() }
+        Self.boundControls.append(dataSource)
+        token = collectionView.bind(
+          items: { ["first", "second"] }, id: \.self, section: 0, dataSource: dataSource
+        )
+        control = collectionView
+      case .menu:
+        let menu = NSMenu()
+        token = menu.bindItems { menu in menu.addItem(.separator()) }
+        control = menu
+      case .menuItemIsEnabled:
+        let menuItem = NSMenuItem(title: "Item") { _ in }
+        token = menuItem.bind(isEnabled: { false })
+        control = menuItem
+      case .toolbarItemIsEnabled:
+        let toolbarItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("item"))
+        token = toolbarItem.bind(isEnabled: { false })
+        control = toolbarItem
       case .savePanel:
         @UIBinding var url: URL?
         let savePanel = NSSavePanel()

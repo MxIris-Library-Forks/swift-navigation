@@ -74,6 +74,7 @@
     case tableView
     case tableViewContextMenu
     case tableViewFocus
+    case tableViewItems
     case outlineView
     case collectionView
     case savePanel
@@ -123,6 +124,16 @@
       case .tableViewContextMenu:
         let tableView = NSTableView()
         token = tableView.contextMenu(itemIdentifier: { $0 }, update: { _, _ in })
+        control = tableView
+      case .tableViewItems:
+        let tableView = NSTableView()
+        let dataSource = NSTableViewDiffableDataSource<Int, String>(tableView: tableView) {
+          _, _, _, _ in NSView()
+        }
+        Self.boundControls.append(dataSource)
+        token = tableView.bind(
+          items: { ["first", "second"] }, id: \.self, section: 0, dataSource: dataSource
+        )
         control = tableView
       case .tableViewFocus:
         @UIBinding var isFocused = false

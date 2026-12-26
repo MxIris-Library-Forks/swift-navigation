@@ -36,19 +36,22 @@ extension NSTableView {
     ///
     /// This binds a single selection; outline views bind theirs the same way. To bind all the
     /// selected rows of a table that allows several, bind a set with
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<Set<ItemIdentifier>>,_,_)``.
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<Set<ItemIdentifier>>,_,_,_)``.
     ///
     /// - Parameters:
     ///   - selection: The binding to read from for the selected item, and write to when the
     ///     selection changes.
     ///   - row: The row of an item, or `nil` (or a negative row) when it has none.
     ///   - itemIdentifier: The identifier of the item in a row, or `nil` when the row has none.
+    ///   - scrollsToSelection: Whether to scroll to an item that the model selects, once it has a
+    ///     row. What the user selects does not scroll, nor does an update that keeps the selection.
     /// - Returns: A cancel token.
     @discardableResult
     public func bind<ItemIdentifier: Hashable>(
         selection: UIBinding<ItemIdentifier?>,
         row: @escaping (ItemIdentifier) -> Int?,
-        itemIdentifier: @escaping (Int) -> ItemIdentifier?
+        itemIdentifier: @escaping (Int) -> ItemIdentifier?,
+        scrollsToSelection: Bool = false
     ) -> ObserveToken {
         // NB: 'selectedRow' rather than the first of the selected rows: when the table allows
         //     several, it is the one selected last.
@@ -59,6 +62,7 @@ extension NSTableView {
                 tableView.selectedRow >= 0 ? IndexSet(integer: tableView.selectedRow) : IndexSet()
             },
             keepsItemsThatAReloadRemoves: true,
+            scrollsToSelection: scrollsToSelection,
             row: row,
             itemIdentifier: itemIdentifier
         )
@@ -68,7 +72,7 @@ extension NSTableView {
     ///
     /// The binding holds the identifiers of the selected items, and two functions translate
     /// between identifiers and rows. A diffable data source has both, which
-    /// ``AppKit/NSTableView/bind(selection:dataSource:)-(UIBinding<Set<ItemIdentifier>>,NSTableViewDiffableDataSource<SectionIdentifier,ItemIdentifier>)``
+    /// ``AppKit/NSTableView/bind(selection:dataSource:scrollsToSelection:)-(UIBinding<Set<ItemIdentifier>>,NSTableViewDiffableDataSource<SectionIdentifier,ItemIdentifier>,_)``
     /// passes for you.
     ///
     /// Turn on the table's `allowsMultipleSelection` yourself; the binding leaves it as it is, and
@@ -100,18 +104,22 @@ extension NSTableView {
     ///     selection changes.
     ///   - row: The row of an item, or `nil` (or a negative row) when it has none.
     ///   - itemIdentifier: The identifier of the item in a row, or `nil` when the row has none.
+    ///   - scrollsToSelection: Whether to scroll to an item that the model selects, once it has a
+    ///     row. What the user selects does not scroll, nor does an update that keeps the selection.
     /// - Returns: A cancel token.
     @discardableResult
     public func bind<ItemIdentifier: Hashable>(
         selection: UIBinding<Set<ItemIdentifier>>,
         row: @escaping (ItemIdentifier) -> Int?,
-        itemIdentifier: @escaping (Int) -> ItemIdentifier?
+        itemIdentifier: @escaping (Int) -> ItemIdentifier?,
+        scrollsToSelection: Bool = false
     ) -> ObserveToken {
         bindSelectedRows(
             read: { selection.wrappedValue },
             write: { identifiers in selection.wrappedValue = identifiers },
             rowsToWriteBack: { tableView in tableView.selectedRowIndexes },
             keepsItemsThatAReloadRemoves: false,
+            scrollsToSelection: scrollsToSelection,
             row: row,
             itemIdentifier: itemIdentifier
         )
@@ -125,13 +133,15 @@ extension NSTableView {
     /// ```
     ///
     /// See
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<ItemIdentifier?>,_,_)``
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<ItemIdentifier?>,_,_,_)``
     /// for how the binding and the selection follow each other.
     ///
     /// - Parameters:
     ///   - selection: The binding to read from for the selected item, and write to when the
     ///     selection changes.
     ///   - dataSource: The table's diffable data source.
+    ///   - scrollsToSelection: Whether to scroll to an item that the model selects, once it has a
+    ///     row. What the user selects does not scroll, nor does an update that keeps the selection.
     /// - Returns: A cancel token.
     // NB: The manifests for Swift 6.2 and earlier support macOS releases before diffable data
     //     sources.
@@ -139,14 +149,16 @@ extension NSTableView {
     @discardableResult
     public func bind<SectionIdentifier, ItemIdentifier>(
         selection: UIBinding<ItemIdentifier?>,
-        dataSource: NSTableViewDiffableDataSource<SectionIdentifier, ItemIdentifier>
+        dataSource: NSTableViewDiffableDataSource<SectionIdentifier, ItemIdentifier>,
+        scrollsToSelection: Bool = false
     ) -> ObserveToken {
         // NB: Held weakly: the table keeps this binding for as long as it lives, and the data
         //     source may hold on to the table.
         bind(
             selection: selection,
             row: { [weak dataSource] identifier in dataSource?.row(forItemIdentifier: identifier) },
-            itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) }
+            itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) },
+            scrollsToSelection: scrollsToSelection
         )
     }
 
@@ -159,24 +171,28 @@ extension NSTableView {
     /// ```
     ///
     /// See
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<Set<ItemIdentifier>>,_,_)``
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<Set<ItemIdentifier>>,_,_,_)``
     /// for how the binding and the selection follow each other.
     ///
     /// - Parameters:
     ///   - selection: The binding to read from for the selected items, and write to when the
     ///     selection changes.
     ///   - dataSource: The table's diffable data source.
+    ///   - scrollsToSelection: Whether to scroll to an item that the model selects, once it has a
+    ///     row. What the user selects does not scroll, nor does an update that keeps the selection.
     /// - Returns: A cancel token.
     @available(macOS 11, *)
     @discardableResult
     public func bind<SectionIdentifier, ItemIdentifier>(
         selection: UIBinding<Set<ItemIdentifier>>,
-        dataSource: NSTableViewDiffableDataSource<SectionIdentifier, ItemIdentifier>
+        dataSource: NSTableViewDiffableDataSource<SectionIdentifier, ItemIdentifier>,
+        scrollsToSelection: Bool = false
     ) -> ObserveToken {
         bind(
             selection: selection,
             row: { [weak dataSource] identifier in dataSource?.row(forItemIdentifier: identifier) },
-            itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) }
+            itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) },
+            scrollsToSelection: scrollsToSelection
         )
     }
 
@@ -190,6 +206,7 @@ extension NSTableView {
         write: @escaping (Set<ItemIdentifier>) -> Void,
         rowsToWriteBack: @escaping (NSTableView) -> IndexSet,
         keepsItemsThatAReloadRemoves: Bool,
+        scrollsToSelection: Bool,
         row: @escaping (ItemIdentifier) -> Int?,
         itemIdentifier: @escaping (Int) -> ItemIdentifier?
     ) -> ObserveToken {
@@ -200,6 +217,7 @@ extension NSTableView {
             write: write,
             rowsToWriteBack: rowsToWriteBack,
             keepsItemsThatAReloadRemoves: keepsItemsThatAReloadRemoves,
+            scrollsToSelection: scrollsToSelection,
             row: row,
             itemIdentifier: itemIdentifier
         )
@@ -238,6 +256,7 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     private let write: (Set<ItemIdentifier>) -> Void
     private let rowsToWriteBack: (NSTableView) -> IndexSet
     private let keepsItemsThatAReloadRemoves: Bool
+    private let scrollsToSelection: Bool
     private let row: (ItemIdentifier) -> Int?
     private let itemIdentifier: (Int) -> ItemIdentifier?
 
@@ -248,8 +267,9 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     /// Whether the table had any row selected then.
     private var hadSelection = false
     private var isSelecting = false
-    /// Whether the bound rows are still to be selected, once the user is done selecting others.
-    private var isWaitingForTheUser = false
+    /// Whether the bound rows are still to be selected: once the user is done selecting others, or
+    /// once an update of the table's items is over.
+    private var needsToSelectBoundRows = false
     /// Whether the mouse went down in the table, while events are tracked.
     private var isMouseDownInTheTable: Bool?
 
@@ -259,6 +279,7 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         write: @escaping (Set<ItemIdentifier>) -> Void,
         rowsToWriteBack: @escaping (NSTableView) -> IndexSet,
         keepsItemsThatAReloadRemoves: Bool,
+        scrollsToSelection: Bool,
         row: @escaping (ItemIdentifier) -> Int?,
         itemIdentifier: @escaping (Int) -> ItemIdentifier?
     ) {
@@ -267,6 +288,7 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         self.write = write
         self.rowsToWriteBack = rowsToWriteBack
         self.keepsItemsThatAReloadRemoves = keepsItemsThatAReloadRemoves
+        self.scrollsToSelection = scrollsToSelection
         self.row = row
         self.itemIdentifier = itemIdentifier
     }
@@ -280,7 +302,7 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
             for identifier in read() {
                 _ = row(identifier)
             }
-            isWaitingForTheUser = true
+            needsToSelectBoundRows = true
         } else {
             selectBoundRows()
         }
@@ -288,7 +310,7 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
 
     private func selectBoundRows() {
         guard let tableView else { return }
-        isWaitingForTheUser = false
+        needsToSelectBoundRows = false
         var boundIdentifiers = read()
         if !keepsItemsThatAReloadRemoves {
             // NB: Only items whose rows were selected are gone when they have none. Others never
@@ -302,12 +324,19 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
             }
         }
         appliedIdentifiers = boundIdentifiers
+        let previouslySelectedIdentifiers = selectedIdentifiers
         selectedIdentifiers = []
         var rowsToSelect = IndexSet()
+        var rowsTheModelSelected = IndexSet()
         for identifier in boundIdentifiers {
             guard let row = rowInTable(of: identifier) else { continue }
             rowsToSelect.insert(row)
             selectedIdentifiers.insert(identifier)
+            // NB: What the user selects is among the selected items already, and so is what a
+            //     reload only made the table forget.
+            if !previouslySelectedIdentifiers.contains(identifier) {
+                rowsTheModelSelected.insert(row)
+            }
         }
         if tableView.selectedRowIndexes != rowsToSelect {
             isSelecting = true
@@ -316,12 +345,24 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         }
         // NB: Read back rather than taken for granted: the rows a table does select are up to it.
         hadSelection = !tableView.selectedRowIndexes.isEmpty
+        if scrollsToSelection, let row = rowsTheModelSelected.first {
+            tableView.scrollRowToVisible(row)
+        }
     }
 
     /// Writes a change of the selection back that the table reported: the user's, the app's, or
     /// that of selected rows that went away.
     func selectionDidChange() {
         guard let tableView, !isSelecting else { return }
+        // NB: Bound items took a selected row away, which nobody chose. What becomes of the bound
+        //     selection is decided as after a reload, once the update is over. The binding does take
+        //     another row on that a table selects because it has to have a selection.
+        if tableView.isUpdatingItems,
+            tableView.allowsEmptySelection || tableView.selectedRowIndexes.isEmpty
+        {
+            needsToSelectBoundRows = true
+            return
+        }
         let boundIdentifiers = read()
         var identifiers = Set(rowsToWriteBack(tableView).compactMap(itemIdentifier))
         let remainingIdentifiers = selectedIdentifiers.filter(hasRow)
@@ -350,7 +391,7 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     func runLoopDidTurn() {
         guard let tableView, !isUserSelecting(in: tableView) else { return }
         let hasLostItsSelection = hadSelection && tableView.selectedRowIndexes.isEmpty
-        if isWaitingForTheUser || hasLostItsSelection || hasRowForWaitingItem {
+        if needsToSelectBoundRows || hasLostItsSelection || hasRowForWaitingItem {
             selectBoundRows()
         }
     }

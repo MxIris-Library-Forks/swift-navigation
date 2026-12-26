@@ -17,6 +17,17 @@
       set { self[AppKitKey.self] = newValue }
     }
 
+    /// Runs `operation` the way `observe` runs its closure for a change made with this transaction:
+    /// inside its animation, or with animations disabled, and with its completions called.
+    @MainActor
+    func performAppKitAnimations(_ operation: @MainActor @Sendable () -> Void) {
+      AppKitKey.perform(value: appKit) {
+        MainActor._assumeIsolated {
+          operation()
+        }
+      }
+    }
+
     private enum AppKitKey: _UICustomTransactionKey {
       static let defaultValue = AppKit()
 

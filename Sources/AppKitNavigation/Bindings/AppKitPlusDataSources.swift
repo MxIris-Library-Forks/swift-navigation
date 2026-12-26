@@ -12,7 +12,7 @@
     /// ```
     ///
     /// Works as
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<ItemIdentifier?>,_,_)``.
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<ItemIdentifier?>,_,_,_)``.
     ///
     /// Available with the `AppKitPlus` package trait.
     ///
@@ -44,7 +44,7 @@
     /// ```
     ///
     /// Works as
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<Set<ItemIdentifier>>,_,_)``.
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<Set<ItemIdentifier>>,_,_,_)``.
     ///
     /// Available with the `AppKitPlus` package trait.
     ///
@@ -75,7 +75,7 @@
     /// ```
     ///
     /// Works as
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<ItemIdentifier?>,_,_)``.
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<ItemIdentifier?>,_,_,_)``.
     /// An item inside a collapsed group has no row, so the outline selects nothing for it, and the
     /// identifier stays in the binding; once the group is expanded, the item's row is selected.
     ///
@@ -113,7 +113,7 @@
     /// ```
     ///
     /// Works as
-    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)-(UIBinding<Set<ItemIdentifier>>,_,_)``.
+    /// ``AppKit/NSTableView/bind(selection:row:itemIdentifier:scrollsToSelection:)-(UIBinding<Set<ItemIdentifier>>,_,_,_)``.
     /// Collapsing a group takes the selected items inside it out of the set. Items the binding is
     /// given while their group is collapsed stay in the set, and are selected once it is expanded.
     ///

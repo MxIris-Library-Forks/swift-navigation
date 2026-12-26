@@ -79,6 +79,8 @@
     case collectionView
     case collectionViewItems
     case menu
+    case menuItemIsEnabled
+    case toolbarItemIsEnabled
     case savePanel
     case openPanel
     case window
@@ -168,6 +170,14 @@
         let menu = NSMenu()
         token = menu.bindItems { menu in menu.addItem(.separator()) }
         control = menu
+      case .menuItemIsEnabled:
+        let menuItem = NSMenuItem(title: "Item") { _ in }
+        token = menuItem.bind(isEnabled: { false })
+        control = menuItem
+      case .toolbarItemIsEnabled:
+        let toolbarItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("item"))
+        token = toolbarItem.bind(isEnabled: { false })
+        control = toolbarItem
       case .savePanel:
         @UIBinding var url: URL?
         let savePanel = NSSavePanel()

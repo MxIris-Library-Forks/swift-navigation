@@ -126,6 +126,45 @@ extension NSMenuItem {
         }
     }
 
+    /// Enables the menu item while a closure returns `true`, and follows what the closure reads.
+    ///
+    /// ```swift
+    /// let resetItem = NSMenuItem(title: "Reset") { [unowned self] _ in model.reset() }
+    /// resetItem.bind(isEnabled: { [unowned self] in model.canReset })
+    /// ```
+    ///
+    /// The item changes as soon as the model does, also in an open menu, and whether or not the menu
+    /// enables its items automatically. If the item has a target of its own that validates it, the
+    /// item is enabled only while both agree, as long as the menu's `autoenablesItems` is on.
+    ///
+    /// This also works for an item with a submenu. Set a `target` and an `action` of your own, or a
+    /// `submenu`, before calling this.
+    ///
+    /// - Parameter isEnabled: A closure that returns whether the menu item is enabled.
+    /// - Returns: A cancel token.
+    @discardableResult
+    public func bind(isEnabled: @escaping () -> Bool) -> ObserveToken {
+        // NB: An item with a submenu has the submenu for a target, and is not validated.
+        if action != nil, submenu == nil {
+            _ = createActionProxyIfNeeded()
+        }
+        return EnabledCondition.bind(\.isEnabled, of: self, to: isEnabled) { item, isConditionMet in
+            if isConditionMet, item.menu?.autoenablesItems != false,
+                let actionProxy = item.actionProxy
+            {
+                item.isEnabled = actionProxy.validateMenuItem(item)
+            } else {
+                item.isEnabled = isConditionMet
+            }
+        }
+    }
+
+    /// Removes the connection established by ``bind(isEnabled:)``. The menu item stays as it is until
+    /// it is validated again.
+    public func unbindIsEnabled() {
+        removeBinding(to: \NSMenuItem.isEnabled)
+    }
+
     // NB: Exposed to Objective-C so the binding can observe it, and named after the library so
     //     that it can never replace a method AppKit has, or adds later, under the same selector.
     @objc var appKitNavigationIsOn: Bool {

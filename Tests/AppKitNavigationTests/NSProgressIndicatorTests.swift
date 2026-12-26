@@ -38,6 +38,25 @@
     }
 
     @MainActor
+    func testFollowsWhatAClosureReads() async {
+      @UIBinding var remainingCount = 2
+      let progressIndicator = SpyProgressIndicator()
+
+      progressIndicator.bind(isAnimated: { remainingCount > 0 })
+      XCTAssertEqual(progressIndicator.animationRequests, [true])
+
+      remainingCount = 0
+      await Task.yield()
+      XCTAssertEqual(progressIndicator.animationRequests, [true, false])
+
+      progressIndicator.bind(value: { nil })
+      XCTAssertEqual(progressIndicator.animationRequests.last, false)
+
+      progressIndicator.unbindIsAnimated()
+      XCTAssertEqual(progressIndicator.animationRequests.last, true)
+    }
+
+    @MainActor
     func testUnbindStopsObserving() async {
       @UIBinding var isAnimated = false
       let progressIndicator = SpyProgressIndicator()

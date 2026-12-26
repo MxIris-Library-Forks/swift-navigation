@@ -18,6 +18,27 @@ extension NSSavePanel {
         bind(url: url)
     }
 
+    /// Creates a save panel that hands the URL the user chooses to a closure.
+    ///
+    /// ```swift
+    /// window.sheet(isPresented: $model.isExporting) { [unowned self] in
+    ///   let panel = NSSavePanel(onChooseURL: { [unowned self] url in model.export(to: url) })
+    ///   panel.nameFieldStringValue = "Report.pdf"
+    ///   return panel
+    /// }
+    /// ```
+    ///
+    /// The closure runs when a binding given to ``init(url:)`` would be written: once the user has
+    /// confirmed their choice, before the presentation's `onDismiss`. It does not run when the user
+    /// cancels, nor for a panel the app runs itself. An open panel created like this hands over the
+    /// first of the chosen URLs.
+    ///
+    /// - Parameter onChooseURL: A closure that gets the chosen URL.
+    public convenience init(onChooseURL: @escaping (_ url: URL) -> Void) {
+        self.init()
+        appKitNavigationConfirmedChoiceBindings.onChooseURL = onChooseURL
+    }
+
     /// Writes the URL the user chooses in this panel to a binding.
     ///
     /// The binding is written as described in ``init(url:)``. Binding again replaces the binding
@@ -71,6 +92,26 @@ extension NSOpenPanel {
         bind(urls: urls)
     }
 
+    /// Creates an open panel that hands the URLs the user chooses to a closure.
+    ///
+    /// ```swift
+    /// window.sheet(isPresented: $model.isImporting) { [unowned self] in
+    ///   let panel = NSOpenPanel(onChooseURLs: { [unowned self] urls in model.importFiles(at: urls) })
+    ///   panel.allowsMultipleSelection = true
+    ///   return panel
+    /// }
+    /// ```
+    ///
+    /// The closure runs when a binding given to ``init(urls:)`` would be written: once the user has
+    /// confirmed their choice, before the presentation's `onDismiss`. It does not run when the user
+    /// cancels, nor for a panel the app runs itself.
+    ///
+    /// - Parameter onChooseURLs: A closure that gets the chosen URLs.
+    public convenience init(onChooseURLs: @escaping (_ urls: [URL]) -> Void) {
+        self.init()
+        appKitNavigationConfirmedChoiceBindings.onChooseURLs = onChooseURLs
+    }
+
     /// Writes the URLs the user chooses in this panel to a binding.
     ///
     /// The binding is written as described in ``init(urls:)``. Binding again replaces the binding
@@ -109,7 +150,8 @@ extension NSOpenPanel {
 
 extension NSSavePanel {
     /// Writes what the user chose to the bindings given to ``bind(url:)`` and
-    /// ``NSOpenPanel/bind(urls:)``, once the panel has ended with the user confirming it.
+    /// ``NSOpenPanel/bind(urls:)``, and hands it to the closures the panel was created with, once
+    /// the panel has ended with the user confirming it.
     ///
     /// AppKit reports the choice only through the panel's response, which only whoever runs the
     /// panel sees: the library's sheet and modal presentation call this.
@@ -121,6 +163,10 @@ extension NSSavePanel {
         confirmedChoiceBindings.url?.wrappedValue = url
         if let openPanel = self as? NSOpenPanel {
             confirmedChoiceBindings.urls?.wrappedValue = openPanel.urls
+            confirmedChoiceBindings.onChooseURLs?(openPanel.urls)
+        }
+        if let url {
+            confirmedChoiceBindings.onChooseURL?(url)
         }
     }
 
@@ -140,7 +186,7 @@ extension NSSavePanel {
     }
 }
 
-/// The bindings a save or open panel writes the user's choice to.
+/// The bindings a save or open panel writes the user's choice to, and the closures that get it.
 @MainActor
 private final class ConfirmedChoiceBindings {
     var url: UIBinding<URL?>?
@@ -150,6 +196,8 @@ private final class ConfirmedChoiceBindings {
     //     stored now apart from the earlier ones, so that letting go of one leaves a later one.
     var urlBindingIdentifier: UUID?
     var urlsBindingIdentifier: UUID?
+    var onChooseURL: ((URL) -> Void)?
+    var onChooseURLs: (([URL]) -> Void)?
 }
 
 @MainActor

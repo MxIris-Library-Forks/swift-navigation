@@ -719,7 +719,7 @@
   }
 
   /// Takes note of what a data source does to the table.
-  private final class RecordingTableView: NSTableView {
+  private final class RecordingTableView: NSTableView, @unchecked Sendable {
     enum Update: Equatable {
       case reload
       case change(isVisible: Bool)

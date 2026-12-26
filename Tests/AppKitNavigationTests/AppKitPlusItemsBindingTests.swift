@@ -418,7 +418,7 @@
     }
   }
 
-  private final class UpdateCountingTableView: NSTableView {
+  private final class UpdateCountingTableView: NSTableView, @unchecked Sendable {
     var updateCount = 0
 
     override func reloadData() {

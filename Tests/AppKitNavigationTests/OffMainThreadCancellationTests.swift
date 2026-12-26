@@ -77,6 +77,7 @@
     case tableViewItems
     case outlineView
     case collectionView
+    case collectionViewItems
     case savePanel
     case openPanel
     case window
@@ -150,6 +151,16 @@
         let collectionView = NSCollectionView()
         token = collectionView.bind(
           selection: $selection, indexPath: { _ in nil }, itemIdentifier: { _ in nil }
+        )
+        control = collectionView
+      case .collectionViewItems:
+        let collectionView = NSCollectionView()
+        let dataSource = NSCollectionViewDiffableDataSource<Int, String>(
+          collectionView: collectionView
+        ) { _, _, _ in NSCollectionViewItem() }
+        Self.boundControls.append(dataSource)
+        token = collectionView.bind(
+          items: { ["first", "second"] }, id: \.self, section: 0, dataSource: dataSource
         )
         control = collectionView
       case .savePanel:

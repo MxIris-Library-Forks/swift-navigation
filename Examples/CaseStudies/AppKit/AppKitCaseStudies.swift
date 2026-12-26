@@ -21,6 +21,8 @@ extension CaseStudySection {
           CaseStudyPage(FocusViewController(), systemImage: "scope"),
           CaseStudyPage(OptionBindingsViewController(), systemImage: "checklist"),
           CaseStudyPage(TableSelectionViewController(), systemImage: "tablecells"),
+          CaseStudyPage(ListsViewController(), systemImage: "list.bullet"),
+          CaseStudyPage(MenusViewController(), systemImage: "filemenu.and.selection"),
         ]
       ),
       Self(

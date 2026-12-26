@@ -26,6 +26,32 @@
       XCTAssert(backItem.isEnabled)
     }
 
+    /// AppKit does not ask the target of these, so what it says once is not to decide for good.
+    @MainActor
+    func testItemsThatAreNotValidatedFollowTheirConditionAlone() {
+      let model = Navigation()
+      let validator = NavigationValidator(model: model)
+      let viewItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("View"))
+      viewItem.view = NSButton(
+        title: "Back", target: validator, action: #selector(NavigationValidator.goBack(_:))
+      )
+      let menuItem = NSMenuToolbarItem(itemIdentifier: NSToolbarItem.Identifier("Menu"))
+      menuItem.menu = NSMenu()
+      let group = NSToolbarItemGroup(
+        itemIdentifier: NSToolbarItem.Identifier("Group"), titles: ["A", "B"],
+        selectionMode: .momentary, labels: nil, target: nil, action: nil
+      )
+      for item in [viewItem, menuItem, group] {
+        item.target = validator
+        item.action = #selector(NavigationValidator.goBack(_:))
+        item.addAction { _ in }
+
+        item.bind(isEnabled: { true })
+
+        XCTAssert(item.isEnabled, "\(item.itemIdentifier.rawValue)")
+      }
+    }
+
     /// What the documentation suggests for a toolbar that a window controller validates.
     @MainActor
     func testValidatingInAnObservationFollowsWhatTheValidationReads() {

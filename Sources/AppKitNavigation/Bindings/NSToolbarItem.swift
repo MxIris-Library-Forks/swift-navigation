@@ -36,10 +36,11 @@ extension NSToolbarItem {
       _ = createActionProxyIfNeeded()
     }
     return EnabledCondition.bind(\.isEnabled, of: self, to: isEnabled) { item, isConditionMet in
-      if isConditionMet, item.autovalidates, let actionProxy = item.actionProxy {
-        item.isEnabled = actionProxy.validateToolbarItem(item)
-      } else {
-        item.isEnabled = isConditionMet
+      item.isEnabled = isConditionMet
+      // NB: What else an item depends on is up to the item. A plain one asks its target, which
+      //     answers for the condition as well. Others, such as one with a view, do nothing here.
+      if isConditionMet, item.autovalidates {
+        item.validate()
       }
     }
   }

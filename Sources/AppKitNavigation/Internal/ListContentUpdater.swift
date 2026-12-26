@@ -209,60 +209,53 @@
     }
   }
 
-  /// Shows the present contents of a list's items, except of one that is being edited, which waits
-  /// for the edit to end.
+  /// Shows the present contents of a list's items, except of those that must be left alone while the
+  /// user is editing text, which wait for the edit to end.
   ///
   /// Reloading a row ends the edit in it. If its text field writes every keystroke to the model,
   /// that would be after the first one.
   @MainActor
   final class DeferredRefresh<ItemIdentifier: Hashable> {
-    private let editedItem: @MainActor () -> ItemIdentifier?
+    private let itemsBeingEdited: @MainActor () -> Set<ItemIdentifier>
     private let refresh: @MainActor (Set<ItemIdentifier>) -> Void
-    private var waitingItem: ItemIdentifier?
+    private var waitingItems: Set<ItemIdentifier> = []
     private var cancelWait: (@MainActor () -> Void)?
 
     init(
-      editedItem: @escaping @MainActor () -> ItemIdentifier?,
+      itemsBeingEdited: @escaping @MainActor () -> Set<ItemIdentifier>,
       refresh: @escaping @MainActor (Set<ItemIdentifier>) -> Void
     ) {
-      self.editedItem = editedItem
+      self.itemsBeingEdited = itemsBeingEdited
       self.refresh = refresh
     }
 
     func callAsFunction(_ identifiers: Set<ItemIdentifier>) {
-      var identifiers = identifiers
-      if let editedItem = editedItem(), identifiers.remove(editedItem) != nil {
-        waitUntilEditingEnds(in: editedItem)
+      let itemsBeingEdited = itemsBeingEdited()
+      let staleItems = waitingItems.union(identifiers)
+      waitingItems = staleItems.intersection(itemsBeingEdited)
+      let itemsToRefresh = staleItems.subtracting(itemsBeingEdited)
+      if !itemsToRefresh.isEmpty {
+        refresh(itemsToRefresh)
       }
-      if !identifiers.isEmpty {
-        refresh(identifiers)
-      }
+      waitForEditsToEnd()
     }
 
-    private func waitUntilEditingEnds(in item: ItemIdentifier) {
-      guard waitingItem != item else { return }
-      let previousItem = waitingItem
-      stopWaiting()
-      // NB: The user has gone on to edit another item, and this is where it shows first.
-      if let previousItem {
-        refresh([previousItem])
-      }
-      waitingItem = item
+    private func waitForEditsToEnd() {
+      cancelWait?()
+      cancelWait = nil
+      guard !waitingItems.isEmpty else { return }
       cancelWait = RunLoopWait.until { [weak self] in
         guard let self else { return true }
-        return editedItem() != item
+        return !waitingItems.isSubset(of: itemsBeingEdited())
       } then: { [weak self] in
-        guard let self else { return }
-        waitingItem = nil
-        cancelWait = nil
-        refresh([item])
+        self?([])
       }
     }
 
     func stopWaiting() {
       cancelWait?()
       cancelWait = nil
-      waitingItem = nil
+      waitingItems = []
     }
   }
 

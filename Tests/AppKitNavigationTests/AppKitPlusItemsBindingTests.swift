@@ -104,13 +104,28 @@
       outline.window.makeFirstResponder(try XCTUnwrap(outline.cell("Almonds")).nameField)
       let editor = try XCTUnwrap(outline.window.firstResponder as? NSTextView)
 
+      func assertNothingIsLost(line: UInt = #line) {
+        settle()
+        XCTAssertEqual(outline.selectedItem, "Pears", line: line)
+        XCTAssert(outline.cell("Pears") === selectedCell, line: line)
+        XCTAssert(outline.window.firstResponder === editor, line: line)
+      }
+
       library.groups[0].items.insert(Item("Plums"), at: 0)
       library.groups.insert(Group("Spices", ["Cumin"]), at: 0)
-      settle()
+      assertNothingIsLost()
 
-      XCTAssertEqual(outline.selectedItem, "Pears")
-      XCTAssert(outline.cell("Pears") === selectedCell)
-      XCTAssert(outline.window.firstResponder === editor)
+      library.groups[1].items.removeAll { $0.id == "Apples" }
+      library.groups.removeFirst()
+      assertNothingIsLost()
+
+      library.groups[0].items.reverse()
+      library.groups.reverse()
+      assertNothingIsLost()
+
+      // NB: Until then, AppKit answers with the cell being edited for two rows.
+      outline.window.makeFirstResponder(nil)
+      XCTAssertEqual(outline.names, ["Nuts", "Almonds", "Fruit", "Pears", "Plums"])
     }
 
     @MainActor
@@ -202,6 +217,42 @@
 
       outline.collapse("Spices")
       XCTAssertEqual(library.expandedItems, ["Nuts"])
+    }
+
+    /// The binding of the expanded items may well go by other identifiers than the snapshot.
+    @MainActor
+    func testBoundExpandedItemsCanHaveIdentifiersOfTheirOwn() {
+      let library = Library([Group("Fruit", ["Apples"]), Group("Nuts", ["Almonds"])])
+      let numbers = ["Fruit": 1, "Nuts": 2, "Spices": 3]
+      @UIBinding var expandedNumbers: Set<Int> = [2, 3]
+      let outline = makeOutline(library)
+      outline.view.bind(
+        expandedItems: $expandedNumbers,
+        itemIdentifier: { [weak outline] row in
+          outline?.dataSource.itemIdentifier(forRow: row).flatMap { numbers[$0] }
+        }
+      )
+      XCTAssertEqual(outline.names, ["Fruit", "Nuts", "Almonds"])
+
+      library.groups[1].items.append(Item("Walnuts"))
+      library.groups.append(Group("Spices", ["Cumin"]))
+      settle()
+
+      XCTAssertEqual(outline.names, ["Fruit", "Nuts", "Almonds", "Walnuts", "Spices", "Cumin"])
+      XCTAssertEqual(expandedNumbers, [2, 3])
+    }
+
+    @MainActor
+    func testBindingAgainLeavesWhatTheUserCollapsed() {
+      let library = Library([Group("Fruit", ["Apples"]), Group("Nuts", ["Almonds"])])
+      let outline = makeOutline(library)
+      outline.collapse("Fruit")
+
+      outline.follow(library)
+      library.groups.append(Group("Spices", ["Cumin"]))
+      settle()
+
+      XCTAssertEqual(outline.names, ["Fruit", "Nuts", "Almonds", "Spices", "Cumin"])
     }
 
     @MainActor

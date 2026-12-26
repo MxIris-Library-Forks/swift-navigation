@@ -37,7 +37,7 @@ extension NSOutlineView {
     ) -> ObserveToken {
         unbindExpandedItems()
         let isApplying = LockIsolated(false)
-        let token = observe { [weak self] in
+        let matchItems: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
             let identifiersToExpand = expandedItems.wrappedValue
             isApplying.withLock { $0 = true }
@@ -59,6 +59,9 @@ extension NSOutlineView {
                 row += 1
             }
         }
+        let token = observe {
+            matchItems()
+        }
         let expandObserver = NotificationObserver(
             name: NSOutlineView.itemDidExpandNotification, object: self
         ) { [weak self] notification in
@@ -77,19 +80,16 @@ extension NSOutlineView {
             else { return }
             expandedItems.wrappedValue.remove(identifier)
         }
-        let boundItems = BoundExpandedItems { item in
-            guard let identifier = item.base as? ItemIdentifier else { return false }
-            return expandedItems.wrappedValue.contains(identifier)
-        }
-        boundExpandedItems = boundItems
+        let expandedItemsMatcher = ExpandedItemsMatcher(match: matchItems)
+        self.expandedItemsMatcher = expandedItemsMatcher
         let observationToken = ObserveToken { [weak self] in
             token.cancel()
             MainActor.runOnMainThread {
                 expandObserver.invalidate()
                 collapseObserver.invalidate()
                 // NB: Cancelled off the main thread, this may come after another binding took over.
-                if let self, self.boundExpandedItems === boundItems {
-                    self.boundExpandedItems = nil
+                if let self, self.expandedItemsMatcher === expandedItemsMatcher {
+                    self.expandedItemsMatcher = nil
                 }
             }
         }
@@ -125,27 +125,28 @@ extension NSOutlineView {
 
     private static let expandedItemsTokenKey = malloc(1)!
 
-    /// The items that are to be expanded, while a binding says so.
-    fileprivate(set) var boundExpandedItems: BoundExpandedItems? {
-        get { objc_getAssociatedObject(self, Self.boundExpandedItemsKey) as? BoundExpandedItems }
+    /// Expands and collapses the items as the binding has it, while there is one.
+    fileprivate(set) var expandedItemsMatcher: ExpandedItemsMatcher? {
+        get { objc_getAssociatedObject(self, Self.expandedItemsMatcherKey) as? ExpandedItemsMatcher }
         set {
             objc_setAssociatedObject(
-                self, Self.boundExpandedItemsKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+                self, Self.expandedItemsMatcherKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
             )
         }
     }
 
-    private static let boundExpandedItemsKey = malloc(1)!
+    private static let expandedItemsMatcherKey = malloc(1)!
 }
 
-/// Tells which items are to be expanded, as the binding given to
-/// ``AppKit/NSOutlineView/bind(expandedItems:itemIdentifier:)`` has it.
+/// Matches the items an outline has expanded with the binding given to
+/// ``AppKit/NSOutlineView/bind(expandedItems:itemIdentifier:)`` when new items have come in, which
+/// the binding does not notice by itself.
 @MainActor
-final class BoundExpandedItems {
-    let contains: (AnyHashable) -> Bool
+final class ExpandedItemsMatcher {
+    let match: @MainActor () -> Void
 
-    init(contains: @escaping (AnyHashable) -> Bool) {
-        self.contains = contains
+    init(match: @escaping @MainActor () -> Void) {
+        self.match = match
     }
 }
 #endif

@@ -165,10 +165,9 @@
     ) -> ObserveToken {
       unbindItems()
       let deferredRefresh = DeferredRefresh<ItemIdentifier>(
-        editedItem: { [weak self] in
-          guard let self, let editedView = appKitNavigationEditedView else { return nil }
-          let row = row(for: editedView)
-          return row >= 0 ? itemIdentifier(row) : nil
+        itemsBeingEdited: { [weak self] in
+          guard let self else { return [] }
+          return Set(rowsBeingEdited.compactMap(itemIdentifier))
         },
         refresh: { [weak self] identifiers in
           self?.updateItems {
@@ -186,6 +185,19 @@
       }
       observationTokens[\NSTableView.dataSource] = token
       return token
+    }
+
+    /// The rows that must not be reloaded while the user is editing text, lest the edit ends.
+    ///
+    /// That is the row being edited, and one more after that row has moved: until the edit ends,
+    /// AppKit goes on to take the cell being edited for that of the row it was in before, and
+    /// reloading that one ends the edit as well. Measured on macOS 26.6 and 27.2.
+    private var rowsBeingEdited: IndexSet {
+      guard let editedView = appKitNavigationEditedView else { return [] }
+      // NB: Where the cell is on screen is right in any case.
+      let center = NSPoint(x: editedView.bounds.midX, y: editedView.bounds.midY)
+      let rows = [row(at: convert(center, from: editedView)), row(for: editedView)]
+      return IndexSet(rows.filter { $0 >= 0 })
     }
 
     /// Asks for the cells of rows again.

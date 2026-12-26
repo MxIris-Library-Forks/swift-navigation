@@ -189,20 +189,42 @@
     /// validated as well.
     @MainActor
     func testItemsAddedToAnOpenMenuAreValidated() {
+      checkItemsAddedToAnOpenMenuAreValidated(bindsWhileOpen: false)
+    }
+
+    @MainActor
+    func testItemsAreValidatedInAMenuThatIsOpenWhenItIsBound() {
+      checkItemsAddedToAnOpenMenuAreValidated(bindsWhileOpen: true)
+    }
+
+    @MainActor
+    private func checkItemsAddedToAnOpenMenuAreValidated(bindsWhileOpen: Bool) {
       final class Refuser: NSObject, NSMenuItemValidation {
         @objc func act(_ sender: Any?) {}
         func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { false }
       }
       let refuser = Refuser()
       let model = Downloads(["One"])
-      let menu = NSMenu { menu in
-        for name in model.names {
-          menu.addItem(withTitle: name, action: #selector(Refuser.act(_:)), keyEquivalent: "")
-            .target = refuser
+      let menu = NSMenu()
+      menu.addItem(withTitle: "Placeholder", action: nil, keyEquivalent: "")
+      func bindItems() {
+        menu.bindItems { menu in
+          for name in model.names {
+            menu.addItem(withTitle: name, action: #selector(Refuser.act(_:)), keyEquivalent: "")
+              .target = refuser
+          }
         }
       }
+      if !bindsWhileOpen {
+        bindItems()
+      }
       let areEnabled = Recorded<[Bool]>([])
-      perform(after: 0.3) { model.names = ["One", "Two"] }
+      perform(after: 0.3) {
+        model.names = ["One", "Two"]
+        if bindsWhileOpen {
+          bindItems()
+        }
+      }
       closeOnceFilled(menu, count: 2, deadline: Date(timeIntervalSinceNow: 5)) {
         areEnabled.value = menu.items.map(\.isEnabled)
       }

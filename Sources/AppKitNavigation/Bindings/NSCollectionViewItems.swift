@@ -98,13 +98,14 @@
       // NB: Both held weakly: the collection view keeps this binding for as long as it lives, and
       //     the data source may hold on to the collection view.
       let deferredRefresh = DeferredRefresh<ItemIdentifier>(
-        editedItem: { [weak self, weak dataSource] in
+        itemsBeingEdited: { [weak self, weak dataSource] in
           guard
             let self,
             let editedView = appKitNavigationEditedView,
-            let item = visibleItems().first(where: { editedView.isDescendant(of: $0.view) })
-          else { return nil }
-          return indexPath(for: item).flatMap { dataSource?.itemIdentifier(for: $0) }
+            let item = visibleItems().first(where: { editedView.isDescendant(of: $0.view) }),
+            let identifier = indexPath(for: item).flatMap({ dataSource?.itemIdentifier(for: $0) })
+          else { return [] }
+          return [identifier]
         },
         refresh: { [weak self, weak dataSource] identifiers in
           guard let self, let dataSource else { return }

@@ -336,17 +336,20 @@
     ///
     /// The rows that stay keep their cells, their selection, and the text being edited in them; a
     /// row being edited is configured again once the edit has ended. Only what the closures read
-    /// is followed, and not what the cells read. The rows change without animating, unless the
-    /// model is changed inside ``withAppKitAnimation(_:_:completion:)`` or `animatingDifferences`
-    /// is `true`.
+    /// is followed, and not what the cells read.
+    ///
+    /// The rows change without animating, unless the model is changed inside
+    /// ``withAppKitAnimation(_:_:completion:)`` or `animatingDifferences` is `true`. After an
+    /// animation, the data source reloads the whole outline, which ends an edit and drops the
+    /// selection. A selection that is bound comes back.
     ///
     /// ## Expanded items
     ///
-    /// What the user expands and collapses stays that way when the tree changes. The snapshot
-    /// decides for items that are new, and for an item whose expansion it marks differently than
-    /// the time before. To have the model know which items are expanded, bind them with
-    /// ``AppKit/NSOutlineView/bind(expandedItems:itemIdentifier:)``. The snapshot then needs no
-    /// marks: that binding decides for every item.
+    /// What the user expands and collapses stays that way when the tree changes, and when the outline
+    /// is bound again. The snapshot decides for items that are new, and for an item whose expansion
+    /// it marks differently than the time before. To have the model know which items are expanded,
+    /// bind them with ``AppKit/NSOutlineView/bind(expandedItems:itemIdentifier:)``. The snapshot then
+    /// needs no marks: that binding decides for every item.
     ///
     /// The binding looks after everything in the data source, so do not apply snapshots yourself.
     /// To stop following the tree, call ``AppKit/NSTableView/unbindItems()``.
@@ -459,7 +462,7 @@
       let markedItems = tree.expandedItems
       tree.expandedItems = expandedItems(
         of: tree, currentTree: currentTree,
-        boundItems: outlineView.boundExpandedItems
+        isDecidedByBinding: outlineView.expandedItemsMatcher != nil
       )
       let style = ListUpdateStyle(
         isFirstUpdate: self.markedItems == nil,
@@ -481,23 +484,26 @@
           dataSource.apply(snapshot, animatingDifferences: false, completion: nil)
         }
       }
+      // NB: Only now, since the binding tells items by the rows they are in.
+      outlineView.expandedItemsMatcher?.match()
       return changedItems
     }
 
     /// Decides which items of the new tree are expanded.
+    ///
+    /// - Parameter isDecidedByBinding: Whether a binding has the last word on it, so that it does not
+    ///   matter how the tree marks items the outline has already.
     private func expandedItems(
-      of tree: Tree, currentTree: Tree, boundItems: BoundExpandedItems?
+      of tree: Tree, currentTree: Tree, isDecidedByBinding: Bool
     ) -> Set<ItemIdentifier> {
-      if let boundItems {
-        return tree.parents.filter { item in boundItems.contains(item) }
-      }
-      return tree.parents.filter { item in
+      tree.parents.filter { item in
         let isMarked = tree.expandedItems.contains(item)
         // NB: Without children, an item had no way to be expanded or collapsed by the user.
-        guard
-          let markedItems, currentTree.parents.contains(item),
-          markedItems.contains(item) == isMarked
-        else { return isMarked }
+        guard currentTree.parents.contains(item) else { return isMarked }
+        // NB: There is no telling at first whether the tree marks an item differently than before.
+        //     The outline may be bound again, with items the user has collapsed.
+        let hasChangedMark = markedItems.map { $0.contains(item) != isMarked } ?? false
+        guard isDecidedByBinding || !hasChangedMark else { return isMarked }
         return currentTree.expandedItems.contains(item)
       }
     }

@@ -45,6 +45,12 @@
       XCTAssert(grid.item("Blue") === selectedItem)
       XCTAssert(selectedItem.isSelected)
       XCTAssert(grid.window.firstResponder === editor)
+
+      model.swatches.swapAt(0, 2)
+      model.swatches[2].name = "Newer"
+      settle()
+      XCTAssertEqual(grid.names, ["Green", "Red", "Newer", "Blue"])
+      XCTAssert(grid.window.firstResponder === editor)
     }
 
     @MainActor

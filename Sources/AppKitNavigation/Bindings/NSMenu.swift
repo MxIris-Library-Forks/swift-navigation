@@ -102,7 +102,6 @@
     //     messages its delegate on the main thread.
     private nonisolated(unsafe) weak var forwardDelegate: (any NSMenuDelegate)?
     private var delegateObservation: NSKeyValueObservation?
-    private var isOpen = false
     private var isValidating = false
 
     init(menu: NSMenu, update: @escaping (NSMenu) -> Void) {
@@ -161,7 +160,10 @@
     /// Has an open menu enable and disable the items it was just given, which AppKit only does by
     /// itself as the menu opens.
     private func validateItemsIfOpen() {
-      guard isOpen, let menu else { return }
+      // NB: The run loop is in this mode for as long as a menu is open, whether or not that was
+      //     before the menu was bound. It may be another menu's doing, or a drag's; validating the
+      //     items once more does no harm then.
+      guard RunLoop.current.currentMode == .eventTracking, let menu else { return }
       isValidating = true
       defer { isValidating = false }
       menu.update()
@@ -173,16 +175,6 @@
       // NB: Not after the binding is gone: the menu may still be about to open.
       guard observation != nil else { return }
       fill()
-    }
-
-    func menuWillOpen(_ menu: NSMenu) {
-      isOpen = true
-      forwardDelegate?.menuWillOpen?(menu)
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-      isOpen = false
-      forwardDelegate?.menuDidClose?(menu)
     }
 
     nonisolated override func responds(to selector: Selector!) -> Bool {

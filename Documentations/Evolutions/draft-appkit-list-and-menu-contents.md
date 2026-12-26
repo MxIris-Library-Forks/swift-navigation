@@ -82,9 +82,9 @@
 
 展开状态按下面的顺序定，用户自己折叠的不会被下一次更新打开：
 
-1. 用了 `bind(expandedItems:)` 的，以它为准，快照里不用再标。
+1. 用了 `bind(expandedItems:)` 的，以它为准，快照里不用再标；它的标识可以与快照的不同。
 2. 新条目照快照里标的。
-3. 老条目，闭包给它标的展开与上次不同了，照新的；没变就保持大纲现在的样子。
+3. 老条目，闭包给它标的展开与上次不同了，照新的；没变就保持大纲现在的样子。对同一个大纲再绑一次时，老条目也保持原样。
 
 **与选中绑定配合**：绑定自己更新列表时去掉了选中的行，不当成用户取消选中；App 听到变化后自己改选的行照旧写回。单选时标识留在模型里，行回来再选上；多选时从集合里移走。这与现在整表重载时的规则相同，不允许空选区的表格也一样。
 
@@ -141,7 +141,7 @@
 |---|---|---|---|---|
 | `Sources/AppKitNavigation/Internal/ObservedRead.swift` · `observeRead(_:apply:)` | 新增 | 只订阅「读」的那一半，结果交给「做」的那一半 | 单元格读的状态不该触发列表更新 | 1 |
 | `Sources/AppKitNavigation/Internal/ListContentUpdater.swift` · `ListContents`、`ListUpdateStyle`、`FlatList` | 新增 | 存着各标识对应的元素、找出变了的；决定怎样应用快照；让一个平铺的列表跟着元素走 | 表格与集合视图共用，前两个大纲也用 | 1 |
-| 同上 · `DeferredRefresh` | 新增 | 正在编辑的行等编辑结束再刷新 | 刷新会打断编辑 | 1 |
+| 同上 · `DeferredRefresh` | 新增 | 正在编辑的行，以及 AppKit 把它记错成的那一行，等编辑结束再刷新 | 刷新会打断编辑 | 1 |
 | `Sources/AppKitNavigation/UITransaction.swift` · `UITransaction` | 修改 | `performAppKitAnimations(_:)`，照 `observe` 的样子带上动画与完成回调 | `observeRead` 不经过 `observe` | 1 |
 | `Sources/AppKitNavigation/Bindings/NSTableViewItems.swift` · `NSTableView` | 新增 | `bind(items:…)` 两个重载、`unbindItems()` | 主功能 | 1 |
 | 同上 · `NSTableViewDiffableDataSource` | 新增 | 带 `items:` 的构造器 | 单元格直接拿到元素 | 1 |
@@ -149,7 +149,7 @@
 | `Sources/AppKitNavigation/Bindings/NSCollectionViewItems.swift` · `NSCollectionView`、`NSCollectionViewDiffableDataSource` | 新增 | `bind(items:…)` 两个重载、`unbindItems()`、带 `items:` 的构造器；刷新后把选中补回来 | 集合视图 | 2 |
 | `Sources/AppKitNavigation/Bindings/AppKitPlusDataSources.swift` · `NSTableView`、`NSTableViewDiffableReorderableDataSource` | 修改 | 可拖动排序的数据源也有 `bind(items:…)` 与构造器 | 同上 | 3 |
 | 同上 · `NSOutlineView`、`OutlineContentUpdater` | 修改 | `bind(snapshot:content:dataSource:)`、不带 `content` 的重载；比对两棵树、决定谁展开；四个选中重载加 `scrollsToSelection` | 大纲 | 3 |
-| `Sources/AppKitNavigation/Bindings/NSOutlineView.swift` · `NSOutlineView`、`BoundExpandedItems` | 修改 | 让快照绑定能问哪些条目该展开；库更新大纲时的展开、折叠不写回 | 两个绑定一起用时不用在快照里再标 | 3 |
+| `Sources/AppKitNavigation/Bindings/NSOutlineView.swift` · `NSOutlineView`、`ExpandedItemsMatcher` | 修改 | 快照绑定更新大纲之后，请展开绑定按它的集合再比对一遍；库更新大纲时的展开、折叠不写回 | 两个绑定一起用时不用在快照里再标 | 3 |
 | `Sources/AppKitNavigation/Bindings/NSMenu.swift` · `NSMenu`、`MenuItemsPresenter` | 新增 | `init(title:update:)`、`bindItems(update:)`、`unbindItems()`；代理转发给 App 的代理 | 菜单内容 | 4 |
 | `Sources/AppKitNavigation/Bindings/NSMenuItem.swift` · `NSMenuItem` | 修改 | `init(title:keyEquivalent:handler:)`；`bind(isEnabled:)`、`unbindIsEnabled()` | 一行建菜单项；能不能点 | 4、5 |
 | `Sources/AppKitNavigation/Bindings/NSToolbarItem.swift` · `NSToolbarItem` | 修改 | `bind(isEnabled:)`、`unbindIsEnabled()` | 能不能点 | 5 |
@@ -258,7 +258,7 @@ observable state read by bind(isEnabled:) changes
 │ │ └───────────────────────────────────────────────────────────────┘ │ │
 │ │ + FormRow  Rows     [Add] [Remove First] [Shuffle]                │ │
 │ │ + FormRow  Contents [Add One of Each]                             │ │
-│ │ + FormRow  Animate  [animatesSwitch : NSSwitch]                   │ │
+│ │ + FormRow  Animate changes  [animatesSwitch : NSSwitch]           │ │
 │ │ + FormRow  Selection [selectionLabel] [Select the Last]           │ │
 │ └───────────────────────────────────────────────────────────────────┘ │
 │ Outline                                                               │
@@ -297,7 +297,7 @@ observable state read by bind(isEnabled:) changes
 +       NSButton "Add" / "Remove First" / "Shuffle"     change model.fruits
 +     FormRow "Contents"
 +       NSButton "Add One of Each"       changes the counts, not the identifiers
-+     FormRow "Animate"
++     FormRow "Animate changes"
 +       animatesSwitch : NSSwitch        value: model.animatesChanges
 +     FormRow "Selection"
 +       selectionLabel : NSTextField     value: model.selectedFruitIdentifier
@@ -487,6 +487,7 @@ func observeRead<Value>(
 - 先应用快照，再按新的行号刷新内容变了的行。委托实现了 `tableView(_:heightOfRow:)` 时，另外通知行高变了；自动行高由 AppKit 自己重新量。
 - 大纲的行也用 `reloadData(forRowIndexes:)` 刷新，不用 AppKitPlus 的 `reconfigureRows(at:)`：后者要求单元格闭包交回原来那个视图，否则抛异常，而闭包每次新建视图是常见写法。
 - 「这一行显示着什么」存在 `ListContents` 里，连同哪些行还没显示新内容，所以编辑期间换了绑定，等着刷新的那一行也不会漏。带 `items:` 构造的数据源把它挂在自己身上，单元格闭包只查这一份，所以再绑一次时新绑定接着用它。第一次绑定而数据源里已经有行，不知道它们显示着什么，就都刷新一遍。
+- 编辑中的行被挪动后，屏幕上是对的，但在编辑结束前 `row(for:)` 仍答旧行号，刷新旧位置上的那一行也会打断编辑（macOS 26.6.2 与 27.2.1 实测）。所以按单元格在屏幕上的位置找真正的行，两行都等编辑结束再刷新。
 - 没有设布局的集合视图做不完差异更新，数据源停在旧内容上，这时改用重载。
 
 ### 选中绑定怎样分辨是谁改的
@@ -500,14 +501,14 @@ func observeRead<Value>(
 `MenuItemsPresenter` 是菜单的代理，挂在菜单上。再绑一次时先让上一个退下，它的 token 可能刚在后台线程取消、还没轮到主线程收尾；否则两个会互相当成 App 的代理，来回转发到栈溢出。
 
 - 填一次：清空菜单，在 `observeRead` 的「读」里调用闭包。状态变化、`menuNeedsUpdate(_:)` 都走这里，后者先取消上一次的订阅。
-- 状态变化的重填总在主队列上，晚于选中项的动作。菜单打开着时，重填之后调用 `menu.update()`，AppKit 只在打开时校验一次。
+- 状态变化的重填总在主队列上，晚于选中项的动作。菜单打开着时（run loop 处在事件跟踪模式），重填之后调用 `menu.update()`，AppKit 只在打开时校验一次。
 - App 原来的代理弱引用着，其余消息照 `CollectionViewDelegateProxy` 的办法转发；用 KVO 看 `delegate`，App 换了新代理就把它接过来放到后面。App 的代理自己也实现 `menuNeedsUpdate(_:)` 时，先调用它，再填。
 
 ### 能不能点
 
 `EnabledCondition` 挂在项上，存着闭包。`bind(isEnabled:)` 做两件事：
 
-- 把结果设给 `isEnabled`，状态一变界面就变。条件为真时，在自动校验的菜单和工具栏里另外问一次原来的接收者；还没加进菜单的项不问，因为不知道那个菜单校不校验。
+- 把结果设给 `isEnabled`，状态一变界面就变。条件为真时，菜单项在自动校验的菜单里另外问一次原来的接收者，还没加进菜单的不问，因为不知道那个菜单校不校验；工具栏项调用它自己的 `validate()`，普通的会去问目标，带视图的、菜单型的、分组什么都不做，与系统校验它们时一样。
 - 项已经有动作、又没有子菜单时，装上 `TargetActionProxy`，系统来校验时先看条件。还没有动作的，等 `addAction` 装上代理后一样会看。
 
 转问原来的接收者时，暂时把 `action`、`target` 换回原来的；`NSMenuItem` 与 `NSToolbarItem` 都这样做。
@@ -546,7 +547,7 @@ func observeRead<Value>(
      - 可选中而不可编辑的文字拿着焦点时，照常刷新。
      - 单选的行被筛掉，模型保留标识，行回来后再选上；多选的从集合里移走。
      - 不允许空选区的表格，选中的行没了，模型也保留标识。
-     - 正在编辑的行内容变了，编辑继续，结束后再刷新。
+     - 正在编辑的行内容变了，编辑继续，结束后再刷新；编辑中的行被挪动也不断。
      - `scrollsToSelection` 打开时，模型选中的行滚进可见范围，晚些才出现的行、同一处改动里被挪走的行也一样；用户点选、更新后恢复选中都不滚。
      - 再绑一次换掉前一个；`unbindItems()` 之后不再跟随；后台线程取消 token 不崩溃；表格与数据源能释放。
 2. **集合视图的内容** —— `NSCollectionViewItems.swift` 与测试
@@ -559,13 +560,14 @@ func observeRead<Value>(
      - 大纲的增、删、移动不影响选中、编辑和展开。
      - 用户折叠的组，下一次更新后仍折叠；新的组照快照里标的展开。
      - 闭包给某个组标的展开变了，大纲跟着变。
-     - 与 `bind(expandedItems:)` 一起用时以它为准，新的组不用在快照里标。
+     - 与 `bind(expandedItems:)` 一起用时以它为准，新的组不用在快照里标，两边的标识不同也行。
+     - 再绑一次，用户折叠的组仍折叠；大纲里已有而内容不同的行会刷新。
      - `content` 变了的条目只刷新那一行；折叠着的组里的条目变了也不出错。
 4. **菜单的内容** —— `NSMenu.swift`、`NSMenuItem.swift` 的构造器与测试
    - 行为：
      - 绑定时就填好，快捷键马上能用。
      - 状态变了菜单跟着变，打开着也一样；打开前再填一次。
-     - 打开着时新加的项照常校验，该停用的停用。
+     - 打开着时新加的项照常校验，该停用的停用；打开之后才绑定的也一样。
      - 旧绑定的 token 在后台线程取消、马上再绑一次，App 的代理照常收到回调。
      - 选中一项的同时状态变了，动作照样送达。
      - App 原有的代理收到打开、关闭和高亮；后设的代理也收到，菜单照常更新。
@@ -576,7 +578,7 @@ func observeRead<Value>(
      - 条件变了，项立刻变；自动校验之后仍是这个结果。
      - 只有闭包动作的项，条件为假时停用；先绑条件还是先加动作都一样。
      - 有原来的接收者时，两边都同意才能点。
-     - 带子菜单的项停用后仍有子菜单；自定义视图的工具栏项停用时控件也停用；工具栏分组整组停用。
+     - 带子菜单的项停用后仍有子菜单；自定义视图的工具栏项停用时控件也停用；工具栏分组整组停用。系统不校验的工具栏项只看条件，不会因为接收者说过一次「不能」就一直停用。
      - App 的校验方法读到的 `action`、`target` 是原来的，在里面改的标题与勾号留着。
      - 取消绑定后，能不能点由原来的接收者决定。
 6. **转圈与存取面板** —— `NSProgressIndicator.swift`、`NSSaveOpenPanel.swift` 与测试

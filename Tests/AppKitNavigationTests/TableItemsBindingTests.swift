@@ -258,6 +258,32 @@
       XCTAssertEqual(table.titles, ["One.", "Two."])
     }
 
+    /// A list sorted by the text being edited moves the row along. AppKit goes on to take the cell
+    /// for that of the row it was in before, and reloading that row would end the edit.
+    @MainActor
+    func testAnEditGoesOnInARowThatMoves() throws {
+      let model = TrackList(["One", "Two", "Three", "Four"])
+      let table = makeTable(model)
+      table.window.makeFirstResponder(try XCTUnwrap(table.cell("Three")).titleField)
+      let editor = try XCTUnwrap(table.window.firstResponder as? NSTextView)
+
+      model.tracks.insert(model.tracks.remove(at: 2), at: 0)
+      settle()
+      XCTAssert(table.window.firstResponder === editor)
+
+      // NB: The third row, where the edited one was, and the edited one itself.
+      model.tracks[2].title = "Second"
+      model.tracks[0].title = "Third"
+      model.tracks[1].title = "First"
+      settle()
+      XCTAssert(table.window.firstResponder === editor)
+      XCTAssertEqual(table.cell("One")?.titleField.stringValue, "First")
+
+      table.window.makeFirstResponder(nil)
+      settle()
+      XCTAssertEqual(table.titles, ["Third", "First", "Second", "Four"])
+    }
+
     /// A label whose text can be selected has the focus after a click, and nothing is being edited.
     @MainActor
     func testARowWithASelectableLabelDoesNotWait() throws {

@@ -22,7 +22,8 @@ extension NSOutlineView {
     ///
     /// The items are matched again whenever the binding changes, and whenever observable state
     /// that `itemIdentifier` reads changes. Items a diffable data source adds later should carry
-    /// their expansion in the snapshot.
+    /// their expansion in the snapshot, unless the outline follows its snapshot through one of the
+    /// `bind(snapshot:…)` methods, which take it from this binding.
     ///
     /// - Parameters:
     ///   - expandedItems: The binding to read from for the expanded items, and write to when the
@@ -61,7 +62,7 @@ extension NSOutlineView {
         let expandObserver = NotificationObserver(
             name: NSOutlineView.itemDidExpandNotification, object: self
         ) { [weak self] notification in
-            guard let self, isApplying.withLock({ !$0 }),
+            guard let self, isApplying.withLock({ !$0 }), !isUpdatingItems,
                 let identifier = identifier(ofItemIn: notification, using: itemIdentifier),
                 !expandedItems.wrappedValue.contains(identifier)
             else { return }
@@ -70,17 +71,26 @@ extension NSOutlineView {
         let collapseObserver = NotificationObserver(
             name: NSOutlineView.itemDidCollapseNotification, object: self
         ) { [weak self] notification in
-            guard let self, isApplying.withLock({ !$0 }),
+            guard let self, isApplying.withLock({ !$0 }), !isUpdatingItems,
                 let identifier = identifier(ofItemIn: notification, using: itemIdentifier),
                 expandedItems.wrappedValue.contains(identifier)
             else { return }
             expandedItems.wrappedValue.remove(identifier)
         }
-        let observationToken = ObserveToken {
+        let boundItems = BoundExpandedItems { item in
+            guard let identifier = item.base as? ItemIdentifier else { return false }
+            return expandedItems.wrappedValue.contains(identifier)
+        }
+        boundExpandedItems = boundItems
+        let observationToken = ObserveToken { [weak self] in
             token.cancel()
             MainActor.runOnMainThread {
                 expandObserver.invalidate()
                 collapseObserver.invalidate()
+                // NB: Cancelled off the main thread, this may come after another binding took over.
+                if let self, self.boundExpandedItems === boundItems {
+                    self.boundExpandedItems = nil
+                }
             }
         }
         expandedItemsToken = observationToken
@@ -114,5 +124,28 @@ extension NSOutlineView {
     }
 
     private static let expandedItemsTokenKey = malloc(1)!
+
+    /// The items that are to be expanded, while a binding says so.
+    fileprivate(set) var boundExpandedItems: BoundExpandedItems? {
+        get { objc_getAssociatedObject(self, Self.boundExpandedItemsKey) as? BoundExpandedItems }
+        set {
+            objc_setAssociatedObject(
+                self, Self.boundExpandedItemsKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+            )
+        }
+    }
+
+    private static let boundExpandedItemsKey = malloc(1)!
+}
+
+/// Tells which items are to be expanded, as the binding given to
+/// ``AppKit/NSOutlineView/bind(expandedItems:itemIdentifier:)`` has it.
+@MainActor
+final class BoundExpandedItems {
+    let contains: (AnyHashable) -> Bool
+
+    init(contains: @escaping (AnyHashable) -> Bool) {
+        self.contains = contains
+    }
 }
 #endif

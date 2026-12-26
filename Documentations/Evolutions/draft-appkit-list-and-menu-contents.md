@@ -123,7 +123,6 @@
 
 - 列表的闭包是单向的，不收 `UIBinding`：下游的列表内容几乎都是算出来的只读属性。
 - 菜单没打开时也跟着状态重填，否则快捷键用的是上次打开时的内容。
-- `AppKitPlus` trait 的版本下限从 0.21.0 提到 0.24.0，为了原地刷新行；只影响开了这个 trait 的使用方。
 
 ### 非目标
 
@@ -141,15 +140,16 @@
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
 | `Sources/AppKitNavigation/Internal/ObservedRead.swift` · `observeRead(_:apply:)` | 新增 | 只订阅「读」的那一半，结果交给「做」的那一半 | 单元格读的状态不该触发列表更新 | 1 |
-| `Sources/AppKitNavigation/Internal/ListContentUpdater.swift` · `ListContentUpdater` | 新增 | 比对标识与内容，决定应用快照还是只刷新行；存着各标识对应的元素 | 表格、集合视图、大纲共用 | 1 |
+| `Sources/AppKitNavigation/Internal/ListContentUpdater.swift` · `ListContents`、`ListUpdateStyle`、`FlatList` | 新增 | 存着各标识对应的元素、找出变了的；决定怎样应用快照；让一个平铺的列表跟着元素走 | 表格与集合视图共用，前两个大纲也用 | 1 |
+| 同上 · `DeferredRefresh` | 新增 | 正在编辑的行等编辑结束再刷新 | 刷新会打断编辑 | 1 |
+| `Sources/AppKitNavigation/UITransaction.swift` · `UITransaction` | 修改 | `performAppKitAnimations(_:)`，照 `observe` 的样子带上动画与完成回调 | `observeRead` 不经过 `observe` | 1 |
 | `Sources/AppKitNavigation/Bindings/NSTableViewItems.swift` · `NSTableView` | 新增 | `bind(items:…)` 两个重载、`unbindItems()` | 主功能 | 1 |
 | 同上 · `NSTableViewDiffableDataSource` | 新增 | 带 `items:` 的构造器 | 单元格直接拿到元素 | 1 |
 | `Sources/AppKitNavigation/Bindings/NSTableView.swift` · `NSTableView`、`RowSelectionSynchronizer` | 修改 | 库更新列表时去掉的行不当成用户取消选中；四个 `bind(selection:…)` 加 `scrollsToSelection` | 与列表内容的绑定配合 | 1 |
 | `Sources/AppKitNavigation/Bindings/NSCollectionViewItems.swift` · `NSCollectionView`、`NSCollectionViewDiffableDataSource` | 新增 | `bind(items:…)` 两个重载、`unbindItems()`、带 `items:` 的构造器；刷新后把选中补回来 | 集合视图 | 2 |
 | `Sources/AppKitNavigation/Bindings/AppKitPlusDataSources.swift` · `NSTableView`、`NSTableViewDiffableReorderableDataSource` | 修改 | 可拖动排序的数据源也有 `bind(items:…)` 与构造器 | 同上 | 3 |
-| 同上 · `NSOutlineView` | 修改 | `bind(snapshot:content:dataSource:)`、不带 `content` 的重载；四个选中重载加 `scrollsToSelection` | 大纲 | 3 |
-| `Sources/AppKitNavigation/Bindings/NSOutlineView.swift` · `NSOutlineView` | 修改 | 记下展开绑定当前的集合，供快照绑定读取 | 两个绑定一起用时不用在快照里再标 | 3 |
-| `Package.swift`、`SwiftNavigation.xcworkspace` 的锁定文件 | 修改 | AppKitPlus-Release 下限提到 0.24.0，示例锁定的版本一起升 | `reconfigureRows(at:)` | 3 |
+| 同上 · `NSOutlineView`、`OutlineContentUpdater` | 修改 | `bind(snapshot:content:dataSource:)`、不带 `content` 的重载；比对两棵树、决定谁展开；四个选中重载加 `scrollsToSelection` | 大纲 | 3 |
+| `Sources/AppKitNavigation/Bindings/NSOutlineView.swift` · `NSOutlineView`、`BoundExpandedItems` | 修改 | 让快照绑定能问哪些条目该展开；库更新大纲时的展开、折叠不写回 | 两个绑定一起用时不用在快照里再标 | 3 |
 | `Sources/AppKitNavigation/Bindings/NSMenu.swift` · `NSMenu`、`MenuItemsPresenter` | 新增 | `init(title:update:)`、`bindItems(update:)`、`unbindItems()`；代理转发给 App 的代理 | 菜单内容 | 4 |
 | `Sources/AppKitNavigation/Bindings/NSMenuItem.swift` · `NSMenuItem` | 修改 | `init(title:keyEquivalent:handler:)`；`bind(isEnabled:)`、`unbindIsEnabled()` | 一行建菜单项；能不能点 | 4、5 |
 | `Sources/AppKitNavigation/Bindings/NSToolbarItem.swift` · `NSToolbarItem` | 修改 | `bind(isEnabled:)`、`unbindIsEnabled()` | 能不能点 | 5 |
@@ -159,7 +159,7 @@
 | `Sources/AppKitNavigation/Bindings/NSSaveOpenPanel.swift` · `NSSavePanel`、`NSOpenPanel` | 修改 | `init(onChooseURL:)`、`init(onChooseURLs:)` | 选完直接回调 | 6 |
 | `Tests/AppKitNavigationTests/TableItemsBindingTests.swift`、`TableSelectionBindingTests.swift` | 新增、修改 | 列表内容；与选中配合、滚到选中的行 | 覆盖步骤 1 | 1 |
 | `Tests/AppKitNavigationTests/CollectionViewItemsBindingTests.swift` | 新增 | 集合视图的内容 | 覆盖步骤 2 | 2 |
-| `Tests/AppKitNavigationTests/AppKitPlusDataSourceBindingTests.swift` | 修改 | 可拖动排序的表格、大纲的快照与展开 | 覆盖步骤 3 | 3 |
+| `Tests/AppKitNavigationTests/AppKitPlusItemsBindingTests.swift` | 新增 | 可拖动排序的表格、大纲的快照与展开 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/MenuItemsBindingTests.swift` | 新增 | 菜单内容、代理转发、快捷键 | 覆盖步骤 4 | 4 |
 | `Tests/AppKitNavigationTests/ItemValidationTests.swift` | 修改 | 能不能点；转问时动作是原来的 | 覆盖步骤 5 | 5 |
 | `Tests/AppKitNavigationTests/NSProgressIndicatorTests.swift`、`PanelBindingTests.swift`、`OffMainThreadCancellationTests.swift` | 修改 | 两处补缺；新绑定在后台线程取消不崩溃 | 覆盖步骤 6 与各绑定的共同保证 | 1–6 |
@@ -206,7 +206,7 @@ AppKitNavigation
 +     init(onChooseURL:) / init(onChooseURLs:)
   Internal/
 +   ObservedRead.swift                   observeRead(_:apply:)
-+   ListContentUpdater.swift             used by table, collection and outline
++   ListContentUpdater.swift             ListContents, ListUpdateStyle, FlatList, DeferredRefresh
 +   EnabledCondition.swift               used by menu and toolbar items
 ```
 
@@ -217,16 +217,15 @@ model.rows changes
   -> observeRead
        read  (tracked)      items() -> [Row]
        apply (not tracked)
-         -> ListContentUpdater
+         -> FlatList / OutlineContentUpdater
               identifiers differ from dataSource.snapshot()?
                 yes -> apply the snapshot
                        first time       reload
                        otherwise        differences, zero duration
                        with animation   differences, animated
               same identifier, other value?
-                yes -> refresh that row
-                       AppKit table       reloadData(forRowIndexes:)
-                       AppKitPlus         reconfigureRows(at:)
+                yes -> refresh that row, or wait while it is being edited
+                       table, outline     reloadData(forRowIndexes:)
                        collection view    reloadItems + select again
          -> RowSelectionSynchronizer      rows it lost are not the user's doing
 ```
@@ -486,7 +485,8 @@ func observeRead<Value>(
 - 该不该应用，拿新标识与 `dataSource.snapshot()` 比，不与自己上次给的比：用户拖动排序之后，数据源可能已经是新顺序了。大纲比标识、层级和展开的集合。
 - 带动画：这次改动的 `UITransaction` 有动画，或者 `animatingDifferences` 为真而事务没有禁用动画。
 - 先应用快照，再按新的行号刷新内容变了的行。委托实现了 `tableView(_:heightOfRow:)` 时，另外通知行高变了；自动行高由 AppKit 自己重新量。
-- AppKitPlus 的行用 `reconfigureRows(at:)` 刷新，它要求同一个条目始终用同一种单元格；换种类就要换标识，写进文档。
+- 大纲的行也用 `reloadData(forRowIndexes:)` 刷新，不用 AppKitPlus 的 `reconfigureRows(at:)`：后者要求单元格闭包交回原来那个视图，否则抛异常，而闭包每次新建视图是常见写法。
+- 没有设布局的集合视图做不完差异更新，数据源停在旧内容上，这时改用重载。
 
 ### 选中绑定怎样分辨是谁改的
 
@@ -515,10 +515,7 @@ func observeRead<Value>(
 
 ### 源码兼容性（source compatibility）
 
-纯新增，现有调用点不用改。两点例外情况：
-
-- 把 `tableView.bind(selection:row:itemIdentifier:)` 当函数值引用、不直接调用的，因为多了一个参数要改；下游没有这种用法。
-- 开了 `AppKitPlus` trait 的使用方，AppKitPlus-Release 至少要 0.24.0。
+纯新增，现有调用点不用改。只有把 `tableView.bind(selection:row:itemIdentifier:)` 当函数值引用、不直接调用的，因为多了一个参数要改；下游没有这种用法。
 
 校验的修复会改变行为：给已有动作的菜单项或工具栏项加过闭包的 App，它的校验方法现在能认出原来的动作，该停用的会停用。
 
@@ -529,7 +526,7 @@ func observeRead<Value>(
 
 ### 文档与示例
 
-发版说明要写：列表、菜单的内容跟随模型；菜单项与工具栏项的启用状态；`AppKitPlus` trait 的最低版本提高；校验方法能认出原来的动作。
+发版说明要写：列表、菜单的内容跟随模型；菜单项与工具栏项的启用状态；校验方法能认出原来的动作。
 
 ## 落地步骤
 
@@ -553,14 +550,14 @@ func observeRead<Value>(
    - 行为：
      - 与步骤 1 的增、删、移动、内容变化、动画、重复标识相同。
      - 内容变了的项如果选中着，刷新后仍选中，外观也是选中的；没有选中绑定时也一样。
-3. **AppKitPlus 的表格与大纲** —— `AppKitPlusDataSources.swift`、`NSOutlineView.swift`、`Package.swift`、锁定文件与测试
+3. **AppKitPlus 的表格与大纲** —— `AppKitPlusDataSources.swift`、`NSOutlineView.swift` 与测试
    - 行为：
      - 可拖动排序的数据源与步骤 1 相同；用户拖动排序、模型跟着改之后，不重复应用快照。
      - 大纲的增、删、移动不影响选中、编辑和展开。
      - 用户折叠的组，下一次更新后仍折叠；新的组照快照里标的展开。
      - 闭包给某个组标的展开变了，大纲跟着变。
      - 与 `bind(expandedItems:)` 一起用时以它为准，新的组不用在快照里标。
-     - `content` 变了的条目原地刷新，正在编辑的文字留着；折叠着的组里的条目变了也不出错。
+     - `content` 变了的条目只刷新那一行；折叠着的组里的条目变了也不出错。
 4. **菜单的内容** —— `NSMenu.swift`、`NSMenuItem.swift` 的构造器与测试
    - 行为：
      - 绑定时就填好，快捷键马上能用。
@@ -608,3 +605,4 @@ func observeRead<Value>(
 | 2026-12-26 | Accepted | 用户批准，开始实现；没用几步同时做、每步交给 subagent |
 | 2026-12-26 | 正在编辑的行推迟刷新 | AppKit 刷新一行会结束它的编辑；文本框每次按键都写回模型时，编辑会在第一个字之后断掉 |
 | 2026-12-26 | 不允许空选区的表格不再例外 | 实测 AppKit 做差异更新时不会替它改选别的行，写回只会把模型清空 |
+| 2026-12-26 | 大纲不用 `reconfigureRows(at:)` | 单元格闭包没有交回原来的视图时它会抛异常；编辑中的行已经推迟刷新，用它的好处不大。AppKitPlus 的最低版本因此不用提 |

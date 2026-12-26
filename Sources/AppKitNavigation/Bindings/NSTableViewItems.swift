@@ -184,8 +184,12 @@
       return token
     }
 
-    /// Asks for the cells of rows again. The table hands out the cells that are there already.
-    private func reloadRows(_ rows: IndexSet) {
+    /// Asks for the cells of rows again.
+    ///
+    /// The table hands out the cells that are there already, as long as the data source reuses
+    /// cells, and takes others as well. It ends an edit in one of the rows, but leaves the selection
+    /// alone.
+    func reloadRows(_ rows: IndexSet) {
       guard !rows.isEmpty else { return }
       reloadData(
         forRowIndexes: rows,

@@ -75,7 +75,7 @@
         id: id,
         section: section,
         dataSource: dataSource,
-        contents: ListContents(),
+        contents: .contents(for: dataSource),
         animatingDifferences: animatingDifferences
       )
     }
@@ -213,6 +213,7 @@
           contents[identifier].flatMap { item in itemProvider(collectionView, indexPath, item) }
         }
       }
+      contents.belong(to: self)
       _ = collectionView.bindItems(
         items,
         id: \.id,

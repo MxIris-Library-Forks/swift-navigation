@@ -149,7 +149,9 @@ extension NSMenuItem {
             _ = createActionProxyIfNeeded()
         }
         return EnabledCondition.bind(\.isEnabled, of: self, to: isEnabled) { item, isConditionMet in
-            if isConditionMet, item.menu?.autoenablesItems != false,
+            // NB: Outside a menu, there is no telling whether the item is going to be validated. If
+            //     it is, that happens before the menu opens.
+            if isConditionMet, item.menu?.autoenablesItems == true,
                 let actionProxy = item.actionProxy
             {
                 item.isEnabled = actionProxy.validateMenuItem(item)

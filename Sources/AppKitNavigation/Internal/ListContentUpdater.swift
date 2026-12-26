@@ -9,24 +9,63 @@
   /// to look up, and to find the rows that show something else after the model has changed.
   @MainActor
   final class ListContents<ItemIdentifier: Hashable, Content: Equatable> {
-    private var contents: [ItemIdentifier: Content] = [:]
+    /// The contents, or `nil` before there were any.
+    private var contents: [ItemIdentifier: Content]?
 
     subscript(identifier: ItemIdentifier) -> Content? {
-      contents[identifier]
+      contents?[identifier]
     }
 
-    /// Replaces the contents, and returns the identifiers that had others before.
-    func replace(with newContents: [ItemIdentifier: Content]) -> Set<ItemIdentifier> {
+    /// Replaces the contents, and returns the identifiers whose rows show something else by now.
+    ///
+    /// - Parameter shownIdentifiers: The items that have rows. What these show is not known the
+    ///   first time, if the list has any then, so it counts as something else.
+    func replace(
+      with newContents: [ItemIdentifier: Content],
+      shownIdentifiers: @autoclosure () -> [ItemIdentifier]
+    ) -> Set<ItemIdentifier> {
+      defer { contents = newContents }
+      guard let contents else {
+        return Set(shownIdentifiers().filter { newContents[$0] != nil })
+      }
       var changedIdentifiers: Set<ItemIdentifier> = []
       for (identifier, content) in newContents {
         if let previousContent = contents[identifier], previousContent != content {
           changedIdentifiers.insert(identifier)
         }
       }
-      contents = newContents
       return changedIdentifiers
     }
+
+    /// Makes these the contents that the cells of a data source look their items up in, for every
+    /// binding that the data source is given to.
+    func belong(to dataSource: NSObject) {
+      objc_setAssociatedObject(
+        dataSource, listContentsKey, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+      )
+    }
+
+    /// The contents for a binding to keep what the rows of a data source show in.
+    static func contents(for dataSource: NSObject) -> ListContents {
+      guard let contents = objc_getAssociatedObject(dataSource, listContentsKey) else {
+        return ListContents()
+      }
+      if let contents = contents as? ListContents {
+        return contents
+      }
+      reportIssue(
+        """
+        A data source was created with items of one type, and is given items of another to show. \
+        Its cells are made for the type it was created with. Create another data source for \
+        '\(Content.self)'.
+        """
+      )
+      return ListContents()
+    }
   }
+
+  @MainActor
+  private let listContentsKey = malloc(1)!
 
   /// How a list goes from one set of rows to the next.
   enum ListUpdateStyle {
@@ -131,7 +170,9 @@
             """
           )
         }
-        var changedIdentifiers = contents.replace(with: newContents)
+        var changedIdentifiers = contents.replace(
+          with: newContents, shownIdentifiers: currentSnapshot.itemIdentifiers
+        )
         // NB: Compared with what the data source holds, and not with what it was given last: the
         //     user may have reordered the rows since.
         if currentSnapshot.sectionIdentifiers != [section]
@@ -189,7 +230,12 @@
 
     private func waitUntilEditingEnds(in item: ItemIdentifier) {
       guard waitingItem != item else { return }
+      let previousItem = waitingItem
       stopWaiting()
+      // NB: The user has gone on to edit another item, and this is where it shows first.
+      if let previousItem {
+        refresh([previousItem])
+      }
       waitingItem = item
       cancelWait = RunLoopWait.until { [weak self] in
         guard let self else { return true }
@@ -213,7 +259,9 @@
     /// The view that has the text the user is editing, if it is this view or inside it: the text
     /// field in front of the window's field editor, or a text view.
     var appKitNavigationEditedView: NSView? {
-      guard let textView = window?.firstResponder as? NSTextView else { return nil }
+      // NB: Text that can only be selected has the focus the same way.
+      guard let textView = window?.firstResponder as? NSTextView, textView.isEditable
+      else { return nil }
       let editedView = textView.isFieldEditor ? textView.delegate as? NSView : textView
       guard let editedView, editedView.isDescendant(of: self) else { return nil }
       return editedView

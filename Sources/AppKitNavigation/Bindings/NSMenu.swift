@@ -55,10 +55,13 @@
     @discardableResult
     public func bindItems(update: @escaping (_ menu: NSMenu) -> Void) -> ObserveToken {
       unbindItems()
+      // NB: A binding whose token was cancelled off the main thread keeps its presenter in place
+      //     until the main thread gets to it. Two presenters would each take the other for the app's
+      //     delegate, and pass messages back and forth forever.
+      menuItemsPresenter?.stop()
       let presenter = MenuItemsPresenter(menu: self, update: update)
+      menuItemsPresenter = presenter
       presenter.start()
-      // NB: The token holds the presenter, which the menu refers to only weakly, and the menu holds
-      //     the token.
       let token = ObserveToken {
         MainActor.runOnMainThread {
           presenter.stop()
@@ -73,7 +76,20 @@
     public func unbindItems() {
       removeBinding(to: \NSMenu.items)
     }
+
+    /// The object that fills the menu, while a binding is in place.
+    fileprivate var menuItemsPresenter: MenuItemsPresenter? {
+      get { objc_getAssociatedObject(self, menuItemsPresenterKey) as? MenuItemsPresenter }
+      set {
+        objc_setAssociatedObject(
+          self, menuItemsPresenterKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        )
+      }
+    }
   }
+
+  @MainActor
+  private let menuItemsPresenterKey = malloc(1)!
 
   /// Fills a menu, as its delegate and as the state changes that the items depend on, and passes
   /// everything else the menu tells its delegate on to the one the app set.
@@ -86,6 +102,8 @@
     //     messages its delegate on the main thread.
     private nonisolated(unsafe) weak var forwardDelegate: (any NSMenuDelegate)?
     private var delegateObservation: NSKeyValueObservation?
+    private var isOpen = false
+    private var isValidating = false
 
     init(menu: NSMenu, update: @escaping (NSMenu) -> Void) {
       self.menu = menu
@@ -117,8 +135,12 @@
       observation = nil
       delegateObservation?.invalidate()
       delegateObservation = nil
-      if let menu, (menu.delegate as AnyObject?) === self {
+      guard let menu else { return }
+      if (menu.delegate as AnyObject?) === self {
         menu.delegate = forwardDelegate
+      }
+      if menu.menuItemsPresenter === self {
+        menu.menuItemsPresenter = nil
       }
     }
 
@@ -131,15 +153,36 @@
         guard let self, let menu else { return }
         menu.removeAllItems()
         update(menu)
-      } apply: { _, _ in
+      } apply: { [weak self] _, _ in
+        self?.validateItemsIfOpen()
       }
     }
 
+    /// Has an open menu enable and disable the items it was just given, which AppKit only does by
+    /// itself as the menu opens.
+    private func validateItemsIfOpen() {
+      guard isOpen, let menu else { return }
+      isValidating = true
+      defer { isValidating = false }
+      menu.update()
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
+      guard !isValidating else { return }
       forwardDelegate?.menuNeedsUpdate?(menu)
       // NB: Not after the binding is gone: the menu may still be about to open.
       guard observation != nil else { return }
       fill()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+      isOpen = true
+      forwardDelegate?.menuWillOpen?(menu)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+      isOpen = false
+      forwardDelegate?.menuDidClose?(menu)
     }
 
     nonisolated override func responds(to selector: Selector!) -> Bool {

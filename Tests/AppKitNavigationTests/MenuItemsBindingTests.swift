@@ -100,6 +100,7 @@
       settle()
 
       XCTAssertNotNil(highlightedTitle.value)
+      XCTAssert(delegate.highlightedTitles.contains(highlightedTitle.value))
       XCTAssertEqual(chosenTitles.value, [highlightedTitle.value])
       XCTAssertEqual(menu.items.map(\.title), ["Other"])
     }
@@ -154,6 +155,61 @@
       XCTAssertEqual(laterDelegate.messages, ["needsUpdate", "willOpen", "didClose"])
       XCTAssertEqual(earlierDelegate.messages, [])
       XCTAssertEqual(menu.items.map(\.title), ["One"])
+    }
+
+    /// What a cancellation leaves for the main thread runs only after the next binding is in place.
+    @MainActor
+    func testBindingAgainBeforeAnOffMainThreadCancellationEndsKeepsTheAppsDelegate() {
+      let model = Downloads(["One"])
+      let delegate = RecordingDelegate()
+      let menu = NSMenu()
+      menu.delegate = delegate
+      let token = menu.bindItems { menu in
+        menu.addItem(withTitle: "Replaced", action: nil, keyEquivalent: "")
+      }
+
+      cancelOnAnotherThread(token)
+      menu.bindItems { menu in
+        menu.addItem(withTitle: model.names[0], action: nil, keyEquivalent: "")
+      }
+      settle()
+      model.names = ["Two"]
+      settle()
+      perform(after: 0.3) { menu.cancelTracking() }
+      open(menu)
+
+      XCTAssertEqual(delegate.messages, ["needsUpdate", "willOpen", "didClose"])
+      XCTAssertEqual(menu.items.map(\.title), ["Two"])
+
+      menu.unbindItems()
+      XCTAssert(menu.delegate === delegate)
+    }
+
+    /// AppKit validates the items of a menu as it opens. The ones an open menu gets later have to be
+    /// validated as well.
+    @MainActor
+    func testItemsAddedToAnOpenMenuAreValidated() {
+      final class Refuser: NSObject, NSMenuItemValidation {
+        @objc func act(_ sender: Any?) {}
+        func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { false }
+      }
+      let refuser = Refuser()
+      let model = Downloads(["One"])
+      let menu = NSMenu { menu in
+        for name in model.names {
+          menu.addItem(withTitle: name, action: #selector(Refuser.act(_:)), keyEquivalent: "")
+            .target = refuser
+        }
+      }
+      let areEnabled = Recorded<[Bool]>([])
+      perform(after: 0.3) { model.names = ["One", "Two"] }
+      closeOnceFilled(menu, count: 2, deadline: Date(timeIntervalSinceNow: 5)) {
+        areEnabled.value = menu.items.map(\.isEnabled)
+      }
+
+      open(menu)
+
+      XCTAssertEqual(areEnabled.value, [false, false])
     }
 
     @MainActor
@@ -297,10 +353,14 @@
   @MainActor
   private final class RecordingDelegate: NSObject, NSMenuDelegate {
     var messages: [String] = []
+    var highlightedTitles: [String?] = []
     var didClose: () -> Void = {}
 
     func menuNeedsUpdate(_ menu: NSMenu) { messages.append("needsUpdate") }
     func menuWillOpen(_ menu: NSMenu) { messages.append("willOpen") }
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+      highlightedTitles.append(item?.title)
+    }
     func menuDidClose(_ menu: NSMenu) {
       messages.append("didClose")
       didClose()

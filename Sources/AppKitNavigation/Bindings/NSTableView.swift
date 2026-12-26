@@ -354,17 +354,15 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     /// that of selected rows that went away.
     func selectionDidChange() {
         guard let tableView, !isSelecting else { return }
+        var identifiers = Set(rowsToWriteBack(tableView).compactMap(itemIdentifier))
         // NB: Bound items took a selected row away, which nobody chose. What becomes of the bound
-        //     selection is decided as after a reload, once the update is over. The binding does take
-        //     another row on that a table selects because it has to have a selection.
-        if tableView.isUpdatingItems,
-            tableView.allowsEmptySelection || tableView.selectedRowIndexes.isEmpty
-        {
+        //     selection is decided as after a reload, once the update is over. Another row that is
+        //     selected now is somebody's choice, though: the app's, as it hears of the change.
+        if tableView.isUpdatingItems, identifiers.isSubset(of: selectedIdentifiers) {
             needsToSelectBoundRows = true
             return
         }
         let boundIdentifiers = read()
-        var identifiers = Set(rowsToWriteBack(tableView).compactMap(itemIdentifier))
         let remainingIdentifiers = selectedIdentifiers.filter(hasRow)
         let haveRowsGoneAway =
             remainingIdentifiers != selectedIdentifiers && identifiers == remainingIdentifiers

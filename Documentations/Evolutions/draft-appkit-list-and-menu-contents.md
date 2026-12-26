@@ -86,7 +86,7 @@
 2. 新条目照快照里标的。
 3. 老条目，闭包给它标的展开与上次不同了，照新的；没变就保持大纲现在的样子。
 
-**与选中绑定配合**：绑定自己更新列表时去掉了选中的行，不当成用户取消选中。单选时标识留在模型里，行回来再选上；多选时从集合里移走。这与现在整表重载时的规则相同，不允许空选区的表格也一样。
+**与选中绑定配合**：绑定自己更新列表时去掉了选中的行，不当成用户取消选中；App 听到变化后自己改选的行照旧写回。单选时标识留在模型里，行回来再选上；多选时从集合里移走。这与现在整表重载时的规则相同，不允许空选区的表格也一样。
 
 **模型选中的行滚到看得见的地方**：选中绑定加一个默认关闭的参数 `scrollsToSelection`。打开后，模型换了选中、或者选中的条目刚有了行，就滚过去；用户自己点的、更新之后恢复的，不滚。11 个文件在选中之后紧接着手写这一句。
 
@@ -157,16 +157,16 @@
 | `Sources/AppKitNavigation/Bindings/TargetActionProxy.swift` · `TargetActionProxy` | 修改 | 校验先看 `EnabledCondition`；转问时暂时换回原来的动作与目标 | 能不能点；修 bug | 5 |
 | `Sources/AppKitNavigation/Bindings/NSProgressIndicator.swift` · `NSProgressIndicator` | 修改 | `bind(isAnimated:)` 收闭包的重载 | 只读状态 | 6 |
 | `Sources/AppKitNavigation/Bindings/NSSaveOpenPanel.swift` · `NSSavePanel`、`NSOpenPanel` | 修改 | `init(onChooseURL:)`、`init(onChooseURLs:)` | 选完直接回调 | 6 |
-| `Tests/AppKitNavigationTests/TableItemsBindingTests.swift`、`TableSelectionBindingTests.swift` | 新增、修改 | 列表内容；与选中配合、滚到选中的行 | 覆盖步骤 1 | 1 |
+| `Tests/AppKitNavigationTests/TableItemsBindingTests.swift` | 新增 | 列表内容；与选中配合、滚到选中的行 | 覆盖步骤 1 | 1 |
 | `Tests/AppKitNavigationTests/CollectionViewItemsBindingTests.swift` | 新增 | 集合视图的内容 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/AppKitPlusItemsBindingTests.swift` | 新增 | 可拖动排序的表格、大纲的快照与展开 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/MenuItemsBindingTests.swift` | 新增 | 菜单内容、代理转发、快捷键 | 覆盖步骤 4 | 4 |
-| `Tests/AppKitNavigationTests/ItemValidationTests.swift` | 修改 | 能不能点；转问时动作是原来的 | 覆盖步骤 5 | 5 |
+| `Tests/AppKitNavigationTests/ItemValidationTests.swift`、`ToolbarValidationTests.swift` | 修改、新增 | 能不能点；转问时动作是原来的；真实工具栏自动校验之后仍然如此 | 覆盖步骤 5 | 5 |
 | `Tests/AppKitNavigationTests/NSProgressIndicatorTests.swift`、`PanelBindingTests.swift`、`OffMainThreadCancellationTests.swift` | 修改 | 两处补缺；新绑定在后台线程取消不崩溃 | 覆盖步骤 6 与各绑定的共同保证 | 1–6 |
 | `Examples/CaseStudies/AppKit/AppKit+ListsViewController.swift` · `ListsViewController` | 新增 | 「Lists」示例页 | 演示列表 | 7 |
 | `Examples/CaseStudies/AppKit/AppKit+MenusViewController.swift` · `MenusViewController` | 新增 | 「Menus and commands」示例页 | 演示其余三块 | 7 |
 | `Examples/CaseStudies/AppKit/AppKitCaseStudies.swift`、`Examples/Examples.xcodeproj` | 修改 | 在「AppKit · Bindings」登记两页 | 出现在侧边栏 | 7 |
-| `Sources/AppKitNavigation/Documentation.docc/AppKitNavigation.md` | 修改 | 概述加列表与菜单一段，登记 `NSMenu`、三个数据源；写明工具栏怎样跟着校验走 | 新接口要能从首页找到 | 7 |
+| `Sources/AppKitNavigation/Documentation.docc/AppKitNavigation.md` | 修改 | 概述加列表与菜单一段，登记 `NSMenu` 与 AppKit 的两个数据源；工具栏怎样跟着校验走写在 `NSToolbarItem.bind(isEnabled:)` 的注释里 | 新接口要能从首页找到 | 7 |
 | 引用 `bind(selection:…)` 的文档链接 | 修改 | 方法名多了 `scrollsToSelection:`，链接跟着改 | 否则 DocC 报断链 | 1、3 |
 | `swift-navigation-bindings` skill（iCloud 的 `AgentInstructions/Global/Skills/`） | 修改 | 加列表、菜单、启用状态几节，常见错误表加几行 | 写 App 的 agent 靠它选接口 | 7 |
 
@@ -486,27 +486,28 @@ func observeRead<Value>(
 - 带动画：这次改动的 `UITransaction` 有动画，或者 `animatingDifferences` 为真而事务没有禁用动画。
 - 先应用快照，再按新的行号刷新内容变了的行。委托实现了 `tableView(_:heightOfRow:)` 时，另外通知行高变了；自动行高由 AppKit 自己重新量。
 - 大纲的行也用 `reloadData(forRowIndexes:)` 刷新，不用 AppKitPlus 的 `reconfigureRows(at:)`：后者要求单元格闭包交回原来那个视图，否则抛异常，而闭包每次新建视图是常见写法。
+- 「这一行显示着什么」存在 `ListContents` 里。带 `items:` 构造的数据源把它挂在自己身上，单元格闭包只查这一份，所以再绑一次时新绑定接着用它。第一次绑定而数据源里已经有行，不知道它们显示着什么，就都刷新一遍。
 - 没有设布局的集合视图做不完差异更新，数据源停在旧内容上，这时改用重载。
 
 ### 选中绑定怎样分辨是谁改的
 
-列表绑定更新期间在表格上立一个标记。`RowSelectionSynchronizer` 收到选中变化时标记立着，就不写回，只登记「下一轮 run loop 重新比对」，走现在整表重载后的同一条路。不允许空选区的表格如果自己改选了别的行，仍然写回；实测 AppKit 做差异更新时不会改选，选区就空着。
+列表绑定更新期间在表格上立一个标记。`RowSelectionSynchronizer` 收到选中变化时标记立着、而且只是少了原来选中的行，就不写回，只登记「下一轮 run loop 重新比对」，走现在整表重载后的同一条路。多出来的行是 App 自己选的，照常写回。不允许空选区的表格也一样：实测 AppKit 做差异更新时不会替它改选，选区就空着。
 
 `scrollsToSelection`：重新选中时，拿这次选中的标识减去之前已经选中的，有多出来的才滚到第一个。用户点选时标识已经记下，恢复选中时标识没有变，两种都不会滚。
 
 ### 菜单
 
-`MenuItemsPresenter` 是菜单的代理，由 token 持有，token 挂在菜单上。
+`MenuItemsPresenter` 是菜单的代理，挂在菜单上。再绑一次时先让上一个退下，它的 token 可能刚在后台线程取消、还没轮到主线程收尾；否则两个会互相当成 App 的代理，来回转发到栈溢出。
 
 - 填一次：清空菜单，在 `observeRead` 的「读」里调用闭包。状态变化、`menuNeedsUpdate(_:)` 都走这里，后者先取消上一次的订阅。
-- 状态变化的重填总在主队列上，晚于选中项的动作。
+- 状态变化的重填总在主队列上，晚于选中项的动作。菜单打开着时，重填之后调用 `menu.update()`，AppKit 只在打开时校验一次。
 - App 原来的代理弱引用着，其余消息照 `CollectionViewDelegateProxy` 的办法转发；用 KVO 看 `delegate`，App 换了新代理就把它接过来放到后面。App 的代理自己也实现 `menuNeedsUpdate(_:)` 时，先调用它，再填。
 
 ### 能不能点
 
 `EnabledCondition` 挂在项上，存着闭包。`bind(isEnabled:)` 做两件事：
 
-- 在 `observe` 里把结果设给 `isEnabled`，状态一变界面就变。
+- 把结果设给 `isEnabled`，状态一变界面就变。条件为真时，在自动校验的菜单和工具栏里另外问一次原来的接收者；还没加进菜单的项不问，因为不知道那个菜单校不校验。
 - 项已经有动作、又没有子菜单时，装上 `TargetActionProxy`，系统来校验时先看条件。还没有动作的，等 `addAction` 装上代理后一样会看。
 
 转问原来的接收者时，暂时把 `action`、`target` 换回原来的；`NSMenuItem` 与 `NSToolbarItem` 都这样做。
@@ -540,7 +541,9 @@ func observeRead<Value>(
      - `withAppKitAnimation` 里的改动带动画，其余没有；`animatingDifferences: true` 时第一次仍没有。
      - 标识重复时报出来，只留第一个。
      - 委托给出的行高，在那一行内容变化后重新量。
-     - 用 `items:` 构造的数据源，单元格闭包收到最新的元素。
+     - 用 `items:` 构造的数据源，单元格闭包收到最新的元素，再绑到别的模型上也一样。
+     - 绑到已经有行的数据源上，内容不同的行会刷新。
+     - 可选中而不可编辑的文字拿着焦点时，照常刷新。
      - 单选的行被筛掉，模型保留标识，行回来后再选上；多选的从集合里移走。
      - 不允许空选区的表格，选中的行没了，模型也保留标识。
      - 正在编辑的行内容变了，编辑继续，结束后再刷新。
@@ -562,6 +565,8 @@ func observeRead<Value>(
    - 行为：
      - 绑定时就填好，快捷键马上能用。
      - 状态变了菜单跟着变，打开着也一样；打开前再填一次。
+     - 打开着时新加的项照常校验，该停用的停用。
+     - 旧绑定的 token 在后台线程取消、马上再绑一次，App 的代理照常收到回调。
      - 选中一项的同时状态变了，动作照样送达。
      - App 原有的代理收到打开、关闭和高亮；后设的代理也收到，菜单照常更新。
      - 闭包里建的菜单项，按标题、快捷键和动作工作。

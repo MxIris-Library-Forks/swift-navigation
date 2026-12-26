@@ -231,7 +231,88 @@
       XCTAssertEqual(table.titles, ["One.", "Two.."])
     }
 
+    /// What Tab does: the edit in one row ends as the next begins, and the model has something to
+    /// say about both.
+    @MainActor
+    func testARowIsNotForgottenWhenTheNextOneIsEdited() throws {
+      let model = TrackList(["One", "Two"])
+      let table = makeTable(model)
+      let nextField = try XCTUnwrap(table.cell("Two")).titleField
+      table.window.makeFirstResponder(try XCTUnwrap(table.cell("One")).titleField)
+      model.tracks[0].title = "One."
+      settle()
+
+      // NB: On the main queue, so that the binding hears of the second row before the run loop gets
+      //     to notice that the first is not being edited any more.
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          table.window.makeFirstResponder(nextField)
+          model.tracks[1].title = "Two."
+        }
+      }
+      settle()
+      XCTAssertEqual(table.cell("One")?.titleField.stringValue, "One.")
+
+      table.window.makeFirstResponder(nil)
+      settle()
+      XCTAssertEqual(table.titles, ["One.", "Two."])
+    }
+
+    /// A label whose text can be selected has the focus after a click, and nothing is being edited.
+    @MainActor
+    func testARowWithASelectableLabelDoesNotWait() throws {
+      let model = TrackList(["One"])
+      let table = makeTable(model)
+      let cell = try XCTUnwrap(table.cell("One"))
+      cell.titleField.isEditable = false
+      cell.titleField.isSelectable = true
+      cell.titleField.selectText(nil)
+      XCTAssert(table.window.firstResponder is NSTextView)
+
+      model.tracks[0].title = "First"
+      settle()
+
+      XCTAssertEqual(table.titles, ["First"])
+    }
+
     // MARK: - Data sources
+
+    /// The cells get their items from the data source, whichever binding they come from.
+    @MainActor
+    func testBindingADataSourceMadeWithItemsAgainGivesTheCellsTheNewItems() {
+      let model = TrackList(["One", "Two"])
+      let otherModel = TrackList(["Two", "Three"])
+      otherModel.tracks[0].title = "Second"
+      let tableView = makeTableView(in: makeWindow(width: 300, height: 300))
+      let dataSource = NSTableViewDiffableDataSource(
+        tableView: tableView, items: { model.tracks }, section: 0
+      ) { tableView, _, _, track in
+        TitleCell.make(in: tableView, title: track.title)
+      }
+      tableView.window?.orderFront(nil)
+      settle()
+
+      tableView.bind(items: { otherModel.tracks }, section: 0, dataSource: dataSource)
+      settle()
+
+      XCTAssertEqual(titleTexts(of: tableView), ["Second", "Three"])
+    }
+
+    /// The rows are there already, and only what they show is news.
+    @MainActor
+    func testBindingShowsTheItemsInRowsThatAreThereAlready() {
+      let model = TrackList(["One", "Two"])
+      let table = makeTable(model)
+      table.view.unbindItems()
+      model.tracks[1].title = "Second"
+      settle()
+      XCTAssertEqual(table.titles, ["One", "Two"])
+
+      table.view.bind(items: { model.tracks }, section: 0, dataSource: table.dataSource)
+      settle()
+
+      XCTAssertEqual(table.titles, ["One", "Second"])
+    }
 
     @MainActor
     func testADataSourceMadeWithItemsGivesThemToTheCells() throws {
@@ -296,15 +377,15 @@
     func testASingleSelectionOutlivesItsRow() {
       let model = TrackList(["One", "Two", "Three"])
       let table = makeTable(model)
-      table.view.bind(selection: UIBindable(model).selectedTrackID, dataSource: table.dataSource)
-      model.selectedTrackID = "Two"
+      table.view.bind(selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource)
+      model.selectedTrackIdentifier = "Two"
       settle()
       XCTAssertEqual(table.selectedIdentifiers, ["Two"])
 
       model.tracks.remove(at: 1)
       settle()
       XCTAssertEqual(table.selectedIdentifiers, [])
-      XCTAssertEqual(model.selectedTrackID, "Two")
+      XCTAssertEqual(model.selectedTrackIdentifier, "Two")
 
       model.tracks.append(Track("Two"))
       settle()
@@ -316,14 +397,14 @@
       let model = TrackList(["One", "Two", "Three"])
       let table = makeTable(model)
       table.view.allowsMultipleSelection = true
-      table.view.bind(selection: UIBindable(model).selectedTrackIDs, dataSource: table.dataSource)
-      model.selectedTrackIDs = ["One", "Two"]
+      table.view.bind(selection: UIBindable(model).selectedTrackIdentifiers, dataSource: table.dataSource)
+      model.selectedTrackIdentifiers = ["One", "Two"]
       settle()
 
       model.tracks.remove(at: 1)
       settle()
 
-      XCTAssertEqual(model.selectedTrackIDs, ["One"])
+      XCTAssertEqual(model.selectedTrackIdentifiers, ["One"])
       XCTAssertEqual(table.selectedIdentifiers, ["One"])
     }
 
@@ -332,8 +413,8 @@
       let model = TrackList(["One", "Two", "Three"])
       let table = makeTable(model)
       table.view.allowsEmptySelection = false
-      table.view.bind(selection: UIBindable(model).selectedTrackID, dataSource: table.dataSource)
-      model.selectedTrackID = "Two"
+      table.view.bind(selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource)
+      model.selectedTrackIdentifier = "Two"
       settle()
 
       model.tracks.remove(at: 1)
@@ -342,24 +423,44 @@
       // NB: AppKit does not select another row when an update takes the selected one away, even if
       //     the table is not to have an empty selection.
       XCTAssertEqual(table.selectedIdentifiers, [])
-      XCTAssertEqual(model.selectedTrackID, "Two")
+      XCTAssertEqual(model.selectedTrackIdentifier, "Two")
 
-      model.selectedTrackID = "Three"
+      model.selectedTrackIdentifier = "Three"
       settle()
       XCTAssertEqual(table.selectedIdentifiers, ["Three"])
+    }
+
+    /// An app that selects a neighbor when the selected row goes away means it.
+    @MainActor
+    func testWhatTheAppSelectsDuringAnUpdateIsWrittenBack() {
+      let model = TrackList(["One", "Two", "Three"])
+      let table = makeTable(model)
+      let delegate = NeighborSelectingDelegate()
+      table.view.delegate = delegate
+      table.view.bind(
+        selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource
+      )
+      model.selectedTrackIdentifier = "One"
+      settle()
+
+      model.tracks.remove(at: 0)
+      settle()
+
+      XCTAssertEqual(table.selectedIdentifiers, ["Two"])
+      XCTAssertEqual(model.selectedTrackIdentifier, "Two")
     }
 
     @MainActor
     func testTheUserStillDeselects() {
       let model = TrackList(["One", "Two"])
       let table = makeTable(model)
-      table.view.bind(selection: UIBindable(model).selectedTrackID, dataSource: table.dataSource)
-      model.selectedTrackID = "Two"
+      table.view.bind(selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource)
+      model.selectedTrackIdentifier = "Two"
       settle()
 
       table.view.deselectAll(nil)
 
-      XCTAssertNil(model.selectedTrackID)
+      XCTAssertNil(model.selectedTrackIdentifier)
     }
 
     // MARK: - Scrolling to the selection
@@ -369,16 +470,16 @@
       let model = TrackList((0..<200).map { "Track \($0)" })
       let table = makeTable(model)
       table.view.bind(
-        selection: UIBindable(model).selectedTrackID, dataSource: table.dataSource,
+        selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource,
         scrollsToSelection: true
       )
 
-      model.selectedTrackID = "Track 150"
+      model.selectedTrackIdentifier = "Track 150"
       settle()
       XCTAssert(table.isVisible("Track 150"))
 
       // NB: Not there yet when it is selected.
-      model.selectedTrackID = "Late"
+      model.selectedTrackIdentifier = "Late"
       settle()
       XCTAssert(table.isVisible("Track 150"))
       model.tracks.insert(Track("Late"), at: 0)
@@ -391,10 +492,10 @@
       let model = TrackList((0..<200).map { "Track \($0)" })
       let table = makeTable(model)
       table.view.bind(
-        selection: UIBindable(model).selectedTrackID, dataSource: table.dataSource,
+        selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource,
         scrollsToSelection: true
       )
-      model.selectedTrackID = "Track 150"
+      model.selectedTrackIdentifier = "Track 150"
       settle()
 
       // NB: Scrolled away from by the user, the selected row stays out of sight when the items
@@ -419,9 +520,9 @@
     func testSelectingDoesNotScrollUnlessAskedTo() {
       let model = TrackList((0..<200).map { "Track \($0)" })
       let table = makeTable(model)
-      table.view.bind(selection: UIBindable(model).selectedTrackID, dataSource: table.dataSource)
+      table.view.bind(selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource)
 
-      model.selectedTrackID = "Track 150"
+      model.selectedTrackIdentifier = "Track 150"
       settle()
 
       XCTAssertEqual(table.selectedIdentifiers, ["Track 150"])
@@ -510,8 +611,8 @@
     var decoration = ""
     /// Changing this has a binding read the tracks again, whether or not they differ.
     var revision = 0
-    var selectedTrackID: String?
-    var selectedTrackIDs: Set<String> = []
+    var selectedTrackIdentifier: String?
+    var selectedTrackIdentifiers: Set<String> = []
     /// How often a binding has read the tracks.
     @ObservationIgnored var readCount = 0
 
@@ -580,6 +681,15 @@
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
       height(row)
+    }
+  }
+
+  /// Selects the first row whenever nothing is selected.
+  private final class NeighborSelectingDelegate: NSObject, NSTableViewDelegate {
+    func tableViewSelectionDidChange(_ notification: Notification) {
+      guard let tableView = notification.object as? NSTableView, tableView.selectedRow < 0
+      else { return }
+      tableView.selectRowIndexes([0], byExtendingSelection: false)
     }
   }
 

@@ -105,6 +105,53 @@
     }
 
     @MainActor
+    func testOnlyChangesMadeWithAnAnimationAnimate() {
+      let model = Palette(["Red"])
+      let grid = makeGrid(model)
+      grid.providerDurations = []
+
+      model.swatches.append(Swatch("Green"))
+      settle()
+      XCTAssertEqual(grid.providerDurations, [0])
+
+      grid.providerDurations = []
+      withAppKitAnimation(.linear(duration: 0.1)) {
+        model.swatches.append(Swatch("Blue"))
+      }
+      settle()
+      XCTAssertEqual(grid.providerDurations, [0.1])
+      XCTAssertEqual(grid.names, ["Red", "Green", "Blue"])
+    }
+
+    @MainActor
+    func testBindingADataSourceMadeWithItemsAgainGivesItTheNewElements() {
+      let model = Palette(["Red", "Green"])
+      let otherModel = Palette(["Green", "Blue"])
+      otherModel.swatches[0].name = "Lime"
+      let grid = makeGrid(model)
+
+      grid.view.bind(items: { otherModel.swatches }, section: 0, dataSource: grid.dataSource)
+      settle()
+
+      XCTAssertEqual(grid.names, ["Lime", "Blue"])
+    }
+
+    /// The items are made for the elements the data source was created with.
+    @MainActor
+    func testElementsOfAnotherTypeReportAnIssue() {
+      let collectionView = NSCollectionView()
+      let dataSource = NSCollectionViewDiffableDataSource(
+        collectionView: collectionView, items: { [Swatch("Red")] }, section: 0
+      ) { _, _, _ in NSCollectionViewItem() }
+
+      let options = XCTExpectedFailure.Options()
+      options.isStrict = true
+      XCTExpectFailure("Elements of another type report an issue", options: options) {
+        _ = collectionView.bind(items: { ["Red"] }, id: \.self, section: 0, dataSource: dataSource)
+      }
+    }
+
+    @MainActor
     func testSeveralElementsWithTheSameIdentifierShowTheFirst() {
       let model = Palette(["Red"])
       let grid = makeGrid(model)
@@ -183,7 +230,9 @@
   private final class SwatchGrid {
     let window: NSWindow
     let view = NSCollectionView()
-    let dataSource: NSCollectionViewDiffableDataSource<Int, String>
+    private(set) var dataSource: NSCollectionViewDiffableDataSource<Int, String>!
+    /// How long the animation is that each new item is made in.
+    var providerDurations: [TimeInterval] = []
 
     init(model: Palette, window: NSWindow) {
       self.window = window
@@ -198,7 +247,8 @@
       window.contentView = scrollView
       dataSource = NSCollectionViewDiffableDataSource(
         collectionView: view, items: { model.swatches }, section: 0
-      ) { collectionView, indexPath, swatch in
+      ) { [unowned self] collectionView, indexPath, swatch in
+        providerDurations.append(NSAnimationContext.current.duration)
         let item = collectionView.makeItem(withIdentifier: SwatchItem.identifier, for: indexPath)
         (item as? SwatchItem)?.nameField.stringValue = swatch.name
         return item

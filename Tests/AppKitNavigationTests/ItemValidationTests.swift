@@ -167,6 +167,8 @@
         title: "Item", action: #selector(Validator.performItemAction(_:)), keyEquivalent: ""
       )
       menuItem.target = validator
+      let menu = NSMenu()
+      menu.addItem(menuItem)
       menuItem.bind(isEnabled: { isMet })
       let toolbarItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("item"))
       toolbarItem.target = validator
@@ -181,17 +183,25 @@
       #expect(toolbarItemValidation.validateToolbarItem(toolbarItem) == (isValid && isMet))
     }
 
-    @Test("without automatic enabling, only the condition counts")
-    func menuThatDoesNotEnableItsItems() {
+    @Test(
+      "without automatic enabling, only the condition counts", arguments: [false, true]
+    )
+    func menuThatDoesNotEnableItsItems(isBoundBeforeItIsAdded: Bool) {
       let validator = Validator(isValid: false)
       let menu = NSMenu()
       menu.autoenablesItems = false
-      let menuItem = menu.addItem(
-        withTitle: "Item", action: #selector(Validator.performItemAction(_:)), keyEquivalent: ""
+      let menuItem = NSMenuItem(
+        title: "Item", action: #selector(Validator.performItemAction(_:)), keyEquivalent: ""
       )
       menuItem.target = validator
 
-      menuItem.bind(isEnabled: { true })
+      if isBoundBeforeItIsAdded {
+        menuItem.bind(isEnabled: { true })
+        menu.addItem(menuItem)
+      } else {
+        menu.addItem(menuItem)
+        menuItem.bind(isEnabled: { true })
+      }
 
       #expect(menuItem.isEnabled)
     }

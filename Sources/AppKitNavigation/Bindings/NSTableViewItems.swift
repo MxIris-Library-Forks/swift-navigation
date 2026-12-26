@@ -98,7 +98,7 @@
         id: id,
         section: section,
         dataSource: dataSource,
-        contents: ListContents(),
+        contents: .contents(for: dataSource),
         animatingDifferences: animatingDifferences
       )
     }
@@ -278,6 +278,7 @@
             ?? NSView()
         }
       }
+      contents.belong(to: self)
       _ = tableView.bindItems(
         items,
         id: \.id,

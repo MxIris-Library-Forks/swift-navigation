@@ -136,7 +136,7 @@
         id: id,
         section: section,
         dataSource: dataSource,
-        contents: ListContents(),
+        contents: .contents(for: dataSource),
         animatingDifferences: animatingDifferences
       )
     }
@@ -217,6 +217,7 @@
             ?? NSView()
         }
       }
+      contents.belong(to: self)
       _ = tableView.bindItems(
         items,
         id: \.id,
@@ -450,8 +451,8 @@
       transaction: UITransaction
     ) -> Set<ItemIdentifier> {
       guard let outlineView, let dataSource else { return [] }
-      let changedItems = contents.replace(with: newContents)
       let currentTree = Tree(dataSource.snapshot())
+      let changedItems = contents.replace(with: newContents, shownIdentifiers: currentTree.items)
       var tree = Tree(snapshot)
       let markedItems = tree.expandedItems
       tree.expandedItems = expandedItems(

@@ -31,6 +31,32 @@
       XCTAssertEqual(tableView.selectedRowIndexes, [2])
     }
 
+    /// The data source reorders its rows by itself when the user drags one, and the model hears of it
+    /// afterwards.
+    @MainActor
+    func testReorderingInTheModelWhatTheUserReorderedChangesNothing() {
+      @UIBinding var names = ["Intro", "Verse", "Chorus"]
+      let window = makeWindow(width: 300, height: 300)
+      let tableView = makeListView(UpdateCountingTableView(), in: window)
+      let dataSource = NSTableViewDiffableReorderableDataSource<Int, String>(tableView: tableView) {
+        tableView, _, _, name in
+        NameCell.make(in: tableView, name: name)
+      }
+      tableView.bind(items: { names }, id: \.self, section: 0, dataSource: dataSource)
+      window.orderFront(nil)
+      settle()
+      var snapshot = dataSource.snapshot()
+      snapshot.moveItem("Chorus", beforeItem: "Intro")
+      dataSource.apply(snapshot, animatingDifferences: true, completion: nil)
+      tableView.updateCount = 0
+
+      names = ["Chorus", "Intro", "Verse"]
+      settle()
+
+      XCTAssertEqual(tableView.updateCount, 0)
+      XCTAssertEqual(AppKitNavigationTests.names(in: tableView), ["Chorus", "Intro", "Verse"])
+    }
+
     @MainActor
     func testAReorderableDataSourceMadeWithItemsGivesThemToTheCells() {
       @UIBinding var tracks = [Track(id: 1, name: "Intro"), Track(id: 2, name: "Verse")]
@@ -192,6 +218,21 @@
     }
 
     @MainActor
+    func testBindingShowsTheContentInRowsThatAreThereAlready() {
+      let library = Library([Group("Fruit", ["Apples"])])
+      let outline = makeOutline(library)
+      outline.view.unbindItems()
+      library.groups[0].items[0].name = "Ripe apples"
+      settle()
+      XCTAssertEqual(outline.names, ["Fruit", "Apples"])
+
+      outline.follow(library)
+      settle()
+
+      XCTAssertEqual(outline.names, ["Fruit", "Ripe apples"])
+    }
+
+    @MainActor
     func testAnAnimatedUpdateGivesTheBoundSelectionBack() {
       let library = Library([Group("Fruit", ["Apples", "Pears"])])
       let outline = makeOutline(library)
@@ -326,6 +367,20 @@
     }
   }
 
+  private final class UpdateCountingTableView: NSTableView {
+    var updateCount = 0
+
+    override func reloadData() {
+      updateCount += 1
+      super.reloadData()
+    }
+
+    override func beginUpdates() {
+      updateCount += 1
+      super.beginUpdates()
+    }
+  }
+
   /// An outline on screen that shows the groups of a library.
   @MainActor
   private final class LibraryOutline {
@@ -342,6 +397,11 @@
         configuredItems.append(identifier)
         return NameCell.make(in: outlineView, name: library.name(of: identifier))
       }
+      follow(library)
+      window.orderFront(nil)
+    }
+
+    func follow(_ library: Library) {
       view.bind(
         snapshot: {
           _ = library.revision
@@ -358,7 +418,6 @@
         content: { library.name(of: $0) },
         dataSource: dataSource
       )
-      window.orderFront(nil)
     }
 
     var names: [String] {

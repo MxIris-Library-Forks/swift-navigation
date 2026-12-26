@@ -36,7 +36,7 @@ class ListsViewController: XiblessViewController<NSView>, AppKitCaseStudy {
     }
     self.tableDataSource = tableDataSource
     tableView.bind(
-      selection: $model.selectedFruitID, dataSource: tableDataSource, scrollsToSelection: true
+      selection: $model.selectedFruitIdentifier, dataSource: tableDataSource, scrollsToSelection: true
     )
 
     // MARK: Outline
@@ -104,7 +104,7 @@ class ListsViewController: XiblessViewController<NSView>, AppKitCaseStudy {
               accessories: [
                 selectionLabel,
                 makeButton("Select the Last") { [weak self] in
-                  self?.model.selectedFruitID = self?.model.fruits.last?.id
+                  self?.model.selectedFruitIdentifier = self?.model.fruits.last?.id
                 },
               ]
             ),
@@ -133,7 +133,7 @@ class ListsViewController: XiblessViewController<NSView>, AppKitCaseStudy {
     )
 
     observe { [unowned self] in
-      let selectedFruit = model.fruits.first { $0.id == model.selectedFruitID }
+      let selectedFruit = model.fruits.first { $0.id == model.selectedFruitIdentifier }
       selectionLabel.stringValue = selectedFruit?.name ?? "None"
     }
   }
@@ -184,7 +184,7 @@ class ListsViewController: XiblessViewController<NSView>, AppKitCaseStudy {
     var fruits = ["Apples", "Bananas", "Cherries", "Dates"].enumerated().map { index, name in
       Fruit(id: index, name: name, count: index + 1)
     }
-    var selectedFruitID: Fruit.ID?
+    var selectedFruitIdentifier: Fruit.ID?
     var animatesChanges = false
     var errands: [List: [String]] = [.shopping: ["Bread", "Coffee", "Milk"]]
     private var addedFruitCount = 0

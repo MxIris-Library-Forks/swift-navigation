@@ -190,7 +190,7 @@ AppKitNavigation
 ~     bind(selection:...)                scrollsToSelection
 ~     RowSelectionSynchronizer           tells the library's updates from the user
     NSOutlineView.swift
-~     bind(expandedItems:...)            readable by bind(snapshot:)
+~     bind(expandedItems:...)            matched again after bind(snapshot:)
 +   NSMenu.swift
 +     NSMenu.init(title:update:) / bindItems(update:) / unbindItems()
 +     MenuItemsPresenter : NSMenuDelegate

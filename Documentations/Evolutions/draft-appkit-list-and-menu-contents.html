@@ -846,7 +846,25 @@ statusItem.menu = <span class="token-type">NSMenu</span> { [<span class="token-k
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>最终库代码（之后只动过两处测试的警告和文档）：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>环境</th><th>配置</th><th>XCTest</th><th>Swift Testing</th></tr></thead>
+    <tbody>
+      <tr><td>macOS 27.2.1（MacBook，<code>swift test</code>）</td><td>默认</td><td>223 条全过</td><td>164 条全过</td></tr>
+      <tr><td>同上</td><td><code>AppKitPlus</code> 0.34.0</td><td>262 条全过</td><td>169 条全过</td></tr>
+      <tr><td>macOS 26.6.2（虚拟机，跑本机编好的测试包）</td><td>默认</td><td>223 条全过</td><td>164 条全过</td></tr>
+      <tr><td>同上</td><td><code>AppKitPlus</code> 0.31.0，只跑它专有的</td><td>39 条全过</td><td>5 条全过</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>Swift Testing 里各有 2 条原本就登记着的已知问题，不算失败。</li>
+    <li>示例 App（<code>xcodebuild</code>，<code>CaseStudies</code> 的 Mac 版）与 <code>AppKitPlus</code> 配置在 Ultra 上正式编译通过。DocC 没有等 <code>swift package generate-documentation</code> 排队，直接导出符号图跑 <code>docc convert</code>：退出码 0，警告与 <code>main</code> 逐条相同（17 条，都在原有内容和依赖里）。</li>
+    <li>两个示例页用不显示窗口的小程序渲染成图片看过，改几次模型后列表、大纲、菜单与标签都跟上。真实打开菜单、用方向键和回车选中菜单项的检查写在 <code>MenuItemsBindingTests</code> 里，两个系统都跑过。</li>
+    <li>与预期不符的发现：正在编辑的行被挪动后，AppKit 会记错它的行号，直到编辑结束；库按单元格在屏幕上的位置找行来避开（见详细设计）。</li>
+    <li>没做的验证：macOS 14、15 没有环境，没测；真实的鼠标拖动排序没有做，用 AppKitPlus 提交排序时同样的快照应用代替。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -860,7 +878,7 @@ statusItem.menu = <span class="token-type">NSMenu</span> { [<span class="token-k
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>11 条，最近一条：大纲不用 <code>reconfigureRows(at:)</code></summary>
+    <summary>13 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -877,6 +895,8 @@ statusItem.menu = <span class="token-type">NSMenu</span> { [<span class="token-k
           <tr><td class="numeric">2026-12-26</td><td>正在编辑的行推迟刷新</td><td>AppKit 刷新一行会结束它的编辑；文本框每次按键都写回模型时，编辑会在第一个字之后断掉</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>不允许空选区的表格不再例外</td><td>实测 AppKit 做差异更新时不会替它改选别的行，写回只会把模型清空</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>大纲不用 <code>reconfigureRows(at:)</code></td><td>单元格闭包没有交回原来的视图时它会抛异常；编辑中的行已经推迟刷新，用它的好处不大。AppKitPlus 的最低版本因此不用提</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>大纲再绑一次时保持展开状态</td><td>没有上一次的标记可比，按快照重置会打开用户折叠的组</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>不需要另写使用指南或实现说明，用法在各方法的文档注释、DocC 首页与两个示例页；没有新术语</td></tr>
         </tbody>
       </table>
       </div>

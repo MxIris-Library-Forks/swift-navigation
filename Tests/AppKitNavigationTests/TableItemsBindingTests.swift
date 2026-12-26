@@ -264,19 +264,35 @@
     func testAnEditGoesOnInARowThatMoves() throws {
       let model = TrackList(["One", "Two", "Three", "Four"])
       let table = makeTable(model)
-      table.window.makeFirstResponder(try XCTUnwrap(table.cell("Three")).titleField)
+      let editedCell = try XCTUnwrap(table.cell("Three"))
+      table.window.makeFirstResponder(editedCell.titleField)
       let editor = try XCTUnwrap(table.window.firstResponder as? NSTextView)
+      editor.insertText("typed ", replacementRange: NSRange(location: 0, length: 0))
+      func assertTheEditGoesOn(line: UInt = #line) {
+        XCTAssert(table.window.firstResponder === editor, line: line)
+        XCTAssert(editor.delegate === editedCell.titleField, line: line)
+        XCTAssertEqual(editor.string, "typed Three", line: line)
+        // NB: Asked for by its place on screen, which AppKit has right.
+        let center = NSPoint(x: editedCell.bounds.midX, y: editedCell.bounds.midY)
+        XCTAssertEqual(
+          table.view.row(at: table.view.convert(center, from: editedCell)), 0, line: line
+        )
+        XCTAssert(editedCell.isDescendant(of: table.view), line: line)
+      }
 
       model.tracks.insert(model.tracks.remove(at: 2), at: 0)
       settle()
-      XCTAssert(table.window.firstResponder === editor)
+      assertTheEditGoesOn()
 
-      // NB: The third row, where the edited one was, and the edited one itself.
+      // NB: What is in the row where the edited one was.
       model.tracks[2].title = "Second"
+      settle()
+      assertTheEditGoesOn()
+
       model.tracks[0].title = "Third"
       model.tracks[1].title = "First"
       settle()
-      XCTAssert(table.window.firstResponder === editor)
+      assertTheEditGoesOn()
       XCTAssertEqual(table.cell("One")?.titleField.stringValue, "First")
 
       table.window.makeFirstResponder(nil)

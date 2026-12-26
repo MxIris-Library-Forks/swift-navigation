@@ -11,12 +11,16 @@
   final class ListContents<ItemIdentifier: Hashable, Content: Equatable> {
     /// The contents, or `nil` before there were any.
     private var contents: [ItemIdentifier: Content]?
+    /// The items whose rows are still to show their contents. Kept here, and not by the binding that
+    /// is to refresh them, since that may be replaced before it gets to a row being edited.
+    private var staleIdentifiers: Set<ItemIdentifier> = []
 
     subscript(identifier: ItemIdentifier) -> Content? {
       contents?[identifier]
     }
 
-    /// Replaces the contents, and returns the identifiers whose rows show something else by now.
+    /// Replaces the contents, and returns the identifiers whose rows show something else by now,
+    /// until ``rowsDidRefresh(_:)`` says otherwise.
     ///
     /// - Parameter shownIdentifiers: The items that have rows. What these show is not known the
     ///   first time, if the list has any then, so it counts as something else.
@@ -24,17 +28,23 @@
       with newContents: [ItemIdentifier: Content],
       shownIdentifiers: @autoclosure () -> [ItemIdentifier]
     ) -> Set<ItemIdentifier> {
-      defer { contents = newContents }
-      guard let contents else {
-        return Set(shownIdentifiers().filter { newContents[$0] != nil })
-      }
-      var changedIdentifiers: Set<ItemIdentifier> = []
-      for (identifier, content) in newContents {
-        if let previousContent = contents[identifier], previousContent != content {
-          changedIdentifiers.insert(identifier)
+      if let contents {
+        for (identifier, content) in newContents {
+          if let previousContent = contents[identifier], previousContent != content {
+            staleIdentifiers.insert(identifier)
+          }
         }
+      } else {
+        staleIdentifiers = Set(shownIdentifiers())
       }
-      return changedIdentifiers
+      staleIdentifiers = staleIdentifiers.filter { newContents[$0] != nil }
+      contents = newContents
+      return staleIdentifiers
+    }
+
+    /// The rows of these items show their contents now.
+    func rowsDidRefresh(_ identifiers: Set<ItemIdentifier>) {
+      staleIdentifiers.subtract(identifiers)
     }
 
     /// Makes these the contents that the cells of a data source look their items up in, for every
@@ -170,7 +180,7 @@
             """
           )
         }
-        var changedIdentifiers = contents.replace(
+        let changedIdentifiers = contents.replace(
           with: newContents, shownIdentifiers: currentSnapshot.itemIdentifiers
         )
         // NB: Compared with what the data source holds, and not with what it was given last: the
@@ -188,7 +198,8 @@
           )
           apply(snapshot, style)
           if case .reload = style {
-            changedIdentifiers = []
+            contents.rowsDidRefresh(changedIdentifiers)
+            return
           }
         }
         if !changedIdentifiers.isEmpty {

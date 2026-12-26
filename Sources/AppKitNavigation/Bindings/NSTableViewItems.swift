@@ -121,6 +121,7 @@
       // NB: Both held weakly: the table keeps this binding for as long as it lives, and the data
       //     source may hold on to the table.
       bindItems(
+        contents: contents,
         itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) },
         refresh: { [weak self, weak dataSource] identifiers in
           guard let self, let dataSource else { return }
@@ -151,17 +152,19 @@
     /// Replaces the binding of the table's rows.
     ///
     /// - Parameters:
+    ///   - contents: Keeps what the rows show, and hears of the rows that were refreshed.
     ///   - itemIdentifier: The identifier of the item in a row.
     ///   - refresh: Shows the present contents of items the table keeps.
     ///   - follow: Starts to follow the rows. It gets a `refresh` that leaves the row alone in which
     ///     the user is editing text, until that ends.
-    func bindItems<ItemIdentifier: Hashable>(
+    func bindItems<ItemIdentifier: Hashable, Content: Equatable>(
+      contents: ListContents<ItemIdentifier, Content>,
       itemIdentifier: @escaping @MainActor (_ row: Int) -> ItemIdentifier?,
       refresh: @escaping @MainActor (Set<ItemIdentifier>) -> Void,
       follow: (_ refresh: @escaping @MainActor (Set<ItemIdentifier>) -> Void) -> ObserveToken
     ) -> ObserveToken {
       unbindItems()
-      let deferredRefresh = DeferredRefresh(
+      let deferredRefresh = DeferredRefresh<ItemIdentifier>(
         editedItem: { [weak self] in
           guard let self, let editedView = appKitNavigationEditedView else { return nil }
           let row = row(for: editedView)
@@ -171,6 +174,7 @@
           self?.updateItems {
             refresh(identifiers)
           }
+          contents.rowsDidRefresh(identifiers)
         }
       )
       let updates = follow { identifiers in deferredRefresh(identifiers) }

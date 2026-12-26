@@ -268,7 +268,7 @@ observable state read by bind(isEnabled:) changes
 │ │ │     Apples                                                    │ │ │
 │ │ │ > Done                                                     0  │ │ │
 │ │ └───────────────────────────────────────────────────────────────┘ │ │
-│ │ + FormRow  Items    [Add] [Move to Done]                          │ │
+│ │ + FormRow  Errands  [Add] [Finish the First]                      │ │
 │ └───────────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────────────┘
 ┌─ + MenusViewController : XiblessViewController<NSView> ───────────────┐
@@ -281,8 +281,8 @@ observable state read by bind(isEnabled:) changes
 │ Commands                                                              │
 │ ┌ + FormSection ────────────────────────────────────────────────────┐ │
 │ │ + FormRow  Can save         [canSaveSwitch : NSSwitch]            │ │
-│ │ + FormRow  Commands         [commandsButton : NSPopUpButton]      │ │
-│ │ + FormRow  Busy             [busyIndicator] [Work for 2 s]        │ │
+│ │ + FormRow  Commands  [savedLabel] [commandsButton : NSPopUpButton]│ │
+│ │ + FormRow  Work             [busyIndicator] [Work for 2 s]        │ │
 │ │ + FormRow  Files            [filesLabel] [Choose Files...]        │ │
 │ └───────────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────────────┘
@@ -300,13 +300,13 @@ observable state read by bind(isEnabled:) changes
 +     FormRow "Animate"
 +       animatesSwitch : NSSwitch        value: model.animatesChanges
 +     FormRow "Selection"
-+       selectionLabel : NSTextField     value: model.selectedFruitID
-+       NSButton "Select the Last"       sets model.selectedFruitID, scrolls to it
++       selectionLabel : NSTextField     value: model.selectedFruitIdentifier
++       NSButton "Select the Last"       sets model.selectedFruitIdentifier, scrolls to it
 +   FormSection "Outline"
 +     NSScrollView
 +       outlineView : NSOutlineView      dataSource: NSOutlineViewDiffableDataSource, bind(snapshot:content:)
-+     FormRow "Items"
-+       NSButton "Add" / "Move to Done"  change model.groups
++     FormRow "Errands"
++       NSButton "Add" / "Finish the First"    change model.errands
 + MenusViewController : XiblessViewController<NSView>
 +   FormSection "Menu"
 +     FormRow "Recent documents"
@@ -320,11 +320,11 @@ observable state read by bind(isEnabled:) changes
 +       canSaveSwitch : NSSwitch         value: model.canSave
 +     FormRow "Commands"
 +       commandsButton : NSPopUpButton   its "Save" item: bind(isEnabled: model.canSave)
-+     FormRow "Busy"
++     FormRow "Work"
 +       busyIndicator : NSProgressIndicator   bind(isAnimated: model.isBusy)
 +     FormRow "Files"
 +       filesLabel : NSTextField         value: model.chosenFiles
-+       NSButton "Choose Files..."       sheet(isPresented:) with NSOpenPanel(onChooseURLs:)
++       NSButton "Choose Files..."       modal(isPresented:) with NSOpenPanel(onChooseURLs:)
 ```
 
 ## 详细设计
@@ -472,7 +472,7 @@ func observeRead<Value>(
 ) -> ObserveToken
 ```
 
-跟踪用系统的 `withObservationTracking`，变化后与 `observe` 一样在主队列上带着当时的 `UITransaction` 重跑，动画与完成回调也照旧。两个闭包只由 token 持有，token 由各绑定自己存；菜单每次打开都重新订阅，不会越积越多。
+跟踪用系统的 `withObservationTracking`，变化后与 `observe` 一样在主队列上带着当时的 `UITransaction` 重跑，动画与完成回调也照旧。两个闭包只由 token 持有，token 由各绑定自己存；菜单每次打开都重新订阅，换掉的订阅不再重填菜单；它在模型里留下的登记，到那项状态下次变化时由系统清掉。
 
 ### 应用快照的三种走法
 
@@ -486,14 +486,14 @@ func observeRead<Value>(
 - 带动画：这次改动的 `UITransaction` 有动画，或者 `animatingDifferences` 为真而事务没有禁用动画。
 - 先应用快照，再按新的行号刷新内容变了的行。委托实现了 `tableView(_:heightOfRow:)` 时，另外通知行高变了；自动行高由 AppKit 自己重新量。
 - 大纲的行也用 `reloadData(forRowIndexes:)` 刷新，不用 AppKitPlus 的 `reconfigureRows(at:)`：后者要求单元格闭包交回原来那个视图，否则抛异常，而闭包每次新建视图是常见写法。
-- 「这一行显示着什么」存在 `ListContents` 里。带 `items:` 构造的数据源把它挂在自己身上，单元格闭包只查这一份，所以再绑一次时新绑定接着用它。第一次绑定而数据源里已经有行，不知道它们显示着什么，就都刷新一遍。
+- 「这一行显示着什么」存在 `ListContents` 里，连同哪些行还没显示新内容，所以编辑期间换了绑定，等着刷新的那一行也不会漏。带 `items:` 构造的数据源把它挂在自己身上，单元格闭包只查这一份，所以再绑一次时新绑定接着用它。第一次绑定而数据源里已经有行，不知道它们显示着什么，就都刷新一遍。
 - 没有设布局的集合视图做不完差异更新，数据源停在旧内容上，这时改用重载。
 
 ### 选中绑定怎样分辨是谁改的
 
 列表绑定更新期间在表格上立一个标记。`RowSelectionSynchronizer` 收到选中变化时标记立着、而且只是少了原来选中的行，就不写回，只登记「下一轮 run loop 重新比对」，走现在整表重载后的同一条路。多出来的行是 App 自己选的，照常写回。不允许空选区的表格也一样：实测 AppKit 做差异更新时不会替它改选，选区就空着。
 
-`scrollsToSelection`：重新选中时，拿这次选中的标识减去之前已经选中的，有多出来的才滚到第一个。用户点选时标识已经记下，恢复选中时标识没有变，两种都不会滚。
+`scrollsToSelection`：重新选中时，拿这次选中的标识减去之前已经选中的，有多出来的才滚到第一个。滚动放在这一轮 run loop 的末尾：模型同时换了选中和列表时，选中的条目那时才到最后的位置。用户点选时标识已经记下，恢复选中时标识没有变，两种都不会滚。
 
 ### 菜单
 
@@ -542,12 +542,12 @@ func observeRead<Value>(
      - 标识重复时报出来，只留第一个。
      - 委托给出的行高，在那一行内容变化后重新量。
      - 用 `items:` 构造的数据源，单元格闭包收到最新的元素，再绑到别的模型上也一样。
-     - 绑到已经有行的数据源上，内容不同的行会刷新。
+     - 绑到已经有行的数据源上，内容不同的行会刷新；编辑期间再绑一次，等着刷新的行也不漏。
      - 可选中而不可编辑的文字拿着焦点时，照常刷新。
      - 单选的行被筛掉，模型保留标识，行回来后再选上；多选的从集合里移走。
      - 不允许空选区的表格，选中的行没了，模型也保留标识。
      - 正在编辑的行内容变了，编辑继续，结束后再刷新。
-     - `scrollsToSelection` 打开时，模型选中的行滚进可见范围，晚些才出现的行也一样；用户点选、更新后恢复选中都不滚。
+     - `scrollsToSelection` 打开时，模型选中的行滚进可见范围，晚些才出现的行、同一处改动里被挪走的行也一样；用户点选、更新后恢复选中都不滚。
      - 再绑一次换掉前一个；`unbindItems()` 之后不再跟随；后台线程取消 token 不崩溃；表格与数据源能释放。
 2. **集合视图的内容** —— `NSCollectionViewItems.swift` 与测试
    - 行为：

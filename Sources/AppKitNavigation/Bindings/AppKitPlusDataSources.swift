@@ -152,6 +152,7 @@
       animatingDifferences: Bool
     ) -> ObserveToken where Items.Element: Equatable {
       bindItems(
+        contents: contents,
         itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) },
         refresh: { [weak self, weak dataSource] identifiers in
           guard let self, let dataSource else { return }
@@ -369,6 +370,7 @@
         outlineView: self, dataSource: dataSource, animatingDifferences: animatingDifferences
       )
       return bindItems(
+        contents: updater.contents,
         itemIdentifier: { [weak dataSource] row in dataSource?.itemIdentifier(forRow: row) },
         refresh: { [weak self, weak dataSource] identifiers in
           guard let self, let dataSource else { return }
@@ -430,7 +432,7 @@
     private weak var outlineView: NSOutlineView?
     private weak var dataSource: NSOutlineViewDiffableDataSource<ItemIdentifier>?
     private let animatingDifferences: Bool
-    private let contents: ListContents<ItemIdentifier, Content>
+    let contents: ListContents<ItemIdentifier, Content>
     /// The items that the last tree marked as expanded, or `nil` before the first.
     private var markedItems: Set<ItemIdentifier>?
 

@@ -298,6 +298,36 @@
       XCTAssertEqual(titleTexts(of: tableView), ["Second", "Three"])
     }
 
+    /// The row being edited still waits to be configured again when the binding that knows of it is
+    /// replaced.
+    @MainActor
+    func testARowBeingEditedIsNotForgottenWhenTheItemsAreBoundAgain() throws {
+      let model = TrackList(["One", "Two"])
+      let window = makeWindow(width: 300, height: 300)
+      let tableView = makeTableView(in: window)
+      let dataSource = NSTableViewDiffableDataSource(
+        tableView: tableView, items: { model.tracks }, section: 0
+      ) { tableView, _, _, track in
+        TitleCell.make(in: tableView, title: track.title)
+      }
+      window.orderFront(nil)
+      settle()
+      let cell = try XCTUnwrap(
+        tableView.view(atColumn: 0, row: 1, makeIfNecessary: false) as? TitleCell
+      )
+      window.makeFirstResponder(cell.titleField)
+      model.tracks[1].title = "Second"
+      settle()
+
+      tableView.bind(items: { model.tracks }, section: 0, dataSource: dataSource)
+      settle()
+      XCTAssert(window.firstResponder is NSTextView)
+      window.makeFirstResponder(nil)
+      settle()
+
+      XCTAssertEqual(titleTexts(of: tableView), ["One", "Second"])
+    }
+
     /// The rows are there already, and only what they show is news.
     @MainActor
     func testBindingShowsTheItemsInRowsThatAreThereAlready() {
@@ -485,6 +515,25 @@
       model.tracks.insert(Track("Late"), at: 0)
       settle()
       XCTAssert(table.isVisible("Late"))
+    }
+
+    /// The table hears of the selection first, and finds the item in its old row.
+    @MainActor
+    func testTheModelsSelectionScrollsIntoViewWhereverTheItemsMoveIt() {
+      let model = TrackList((0..<10).map { "Track \($0)" })
+      let table = makeTable(model)
+      table.view.bind(
+        selection: UIBindable(model).selectedTrackIdentifier, dataSource: table.dataSource,
+        scrollsToSelection: true
+      )
+      settle()
+
+      model.selectedTrackIdentifier = "Track 5"
+      model.tracks.insert(contentsOf: (0..<200).map { Track("New \($0)") }, at: 0)
+      settle()
+
+      XCTAssertEqual(table.selectedIdentifiers, ["Track 5"])
+      XCTAssert(table.isVisible("Track 5"))
     }
 
     @MainActor

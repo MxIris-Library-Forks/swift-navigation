@@ -109,6 +109,7 @@
         refresh: { [weak self, weak dataSource] identifiers in
           guard let self, let dataSource else { return }
           reloadItems(identifiers, dataSource: dataSource)
+          contents.rowsDidRefresh(identifiers)
         }
       )
       let updates = FlatList(

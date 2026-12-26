@@ -264,6 +264,8 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     private var appliedIdentifiers: Set<ItemIdentifier> = []
     /// Those of them whose rows were selected then. The others had no row.
     private var selectedIdentifiers: Set<ItemIdentifier> = []
+    /// Items the model has selected that are still to be scrolled to.
+    private var identifiersToScrollTo: Set<ItemIdentifier> = []
     /// Whether the table had any row selected then.
     private var hadSelection = false
     private var isSelecting = false
@@ -327,15 +329,14 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         let previouslySelectedIdentifiers = selectedIdentifiers
         selectedIdentifiers = []
         var rowsToSelect = IndexSet()
-        var rowsTheModelSelected = IndexSet()
         for identifier in boundIdentifiers {
             guard let row = rowInTable(of: identifier) else { continue }
             rowsToSelect.insert(row)
             selectedIdentifiers.insert(identifier)
             // NB: What the user selects is among the selected items already, and so is what a
             //     reload only made the table forget.
-            if !previouslySelectedIdentifiers.contains(identifier) {
-                rowsTheModelSelected.insert(row)
+            if scrollsToSelection, !previouslySelectedIdentifiers.contains(identifier) {
+                identifiersToScrollTo.insert(identifier)
             }
         }
         if tableView.selectedRowIndexes != rowsToSelect {
@@ -345,9 +346,6 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         }
         // NB: Read back rather than taken for granted: the rows a table does select are up to it.
         hadSelection = !tableView.selectedRowIndexes.isEmpty
-        if scrollsToSelection, let row = rowsTheModelSelected.first {
-            tableView.scrollRowToVisible(row)
-        }
     }
 
     /// Writes a change of the selection back that the table reported: the user's, the app's, or
@@ -391,6 +389,22 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         let hasLostItsSelection = hadSelection && tableView.selectedRowIndexes.isEmpty
         if needsToSelectBoundRows || hasLostItsSelection || hasRowForWaitingItem {
             selectBoundRows()
+        }
+        scrollToItemsTheModelSelected()
+    }
+
+    /// Scrolls to the first of the items the model has selected since the last time.
+    ///
+    /// Only once the run loop has gone through everything that was waiting for it: when the model
+    /// changes what the table shows along with the selection, the selected item may be in another row
+    /// by then.
+    private func scrollToItemsTheModelSelected() {
+        guard !identifiersToScrollTo.isEmpty, let tableView else { return }
+        let rows = identifiersToScrollTo.intersection(selectedIdentifiers)
+            .compactMap(rowInTable(of:))
+        identifiersToScrollTo = []
+        if let row = rows.min() {
+            tableView.scrollRowToVisible(row)
         }
     }
 

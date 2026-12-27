@@ -1,6 +1,6 @@
 # Draft - 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-27
 - **最后更新**: 2026-12-27
@@ -49,7 +49,7 @@
   - **小实验：文本框里行不行** —— 结论：行，焦点在字段编辑器上，由它的 `currentEditor()` 认出文本框；吞掉的键不影响正在编辑的文字。输入法组字时回车也会翻译成 `insertNewline:`，所以有待定文字时必须放过。证据：`Keyboard` 3、4、6。
   - **小实验：哪些事件监视器看得到** —— 结论：经 `NSApplication.sendEvent(_:)` 的都看得到，sheet 与 `runModal()` 里也一样；直接调用 `NSWindow.sendEvent(_:)` 或 `keyDown(with:)` 的看不到。证据：`Keyboard` 5、7，`Rest`。
   - **小实验：AppKit 什么时候说视图出现、消失** —— 结论：`viewDidAppear` / `viewDidDisappear` 与「窗口的 `isVisible` 为真，而且视图和上级都没隐藏」完全一致；最小化、隐藏 App、隐藏上级视图都算消失，被别的窗口盖住、透明不算。SwiftUI 的 `task` 不同，只在视图移出层级时取消。证据：`Appearance` 20 步。
-  - **小实验：警告框为什么挡住退出** —— 结论：警告框的窗口默认 `preventsApplicationTerminationWhenModal` 为真，作为 sheet 弹着时 AppKit 根本不问 `applicationShouldTerminate`。设为假之后，AppKit 先以 `.abort` 收起警告框，再问 App。SwiftUI 的警告框弹着时本来就能退出。证据：`Alerts`，`asked 0` 对 `asked 1`。
+  - **小实验：警告框为什么挡住退出** —— 结论：加过按钮的警告框，窗口的 `preventsApplicationTerminationWhenModal` 为真，作为 sheet 弹着时 AppKit 根本不问 `applicationShouldTerminate`；只有默认的「好」时，AppKit 自己会关掉它。设为假之后，AppKit 先以 `.abort` 收起警告框，再问 App。SwiftUI 的警告框弹着时本来就能退出。证据：`Alerts`、`Prevents`，`asked 0` 对 `asked 1`。
   - **小实验：危险按钮会不会默认响应回车** —— 结论：不会，`hasDestructiveAction` 的按钮在显示时被 AppKit 去掉回车键，不用另外处理。证据：`Rest`，`shown ["Delete []", …]`。
   - **小实验：带恢复选项的错误** —— 结论：`NSAlert(error:)` 按恢复选项建按钮，但点了什么都不做，要自己调用 `recoveryAttempter`。证据：`Alerts`。
   - **小实验：两个文字不同的错误相不相等** —— 结论：转成 `NSError` 后相等，只比域和代码。所以换了错误要连描述一起比。证据：`Shapes`。
@@ -67,7 +67,7 @@
 **由状态弹出**，三种写法：
 
 - 模型里存自己的类型：照旧用 `sheet(item:)`，闭包里返回上面那样的警告框。
-- 模型里存 `AlertState`：`alert($model.alert) { action in }`，与 SwiftUI 版同形。
+- 模型里存 `AlertState`：`alert($model.alert) { action in }`，与 SwiftUI 版同形；按钮都没有动作（`AlertState<Never>`）时不用给闭包。
 - 模型里存错误：`alert(error: $model.error)`，用系统的 `NSAlert(error:)`；错误自带恢复选项时，点了哪个就执行哪个。
 
 `alert` 在 `NSWindow` 和 `NSViewController` 上都有。
@@ -331,7 +331,13 @@ extension NSWindow {
   public func alert<Action>(
     _ state: UIBinding<AlertState<Action>?>,
     onDismiss: (() -> Void)? = nil,
-    action handler: @escaping (_ action: Action?) -> Void = { (_: Never?) in }
+    action handler: @escaping (_ action: Action?) -> Void
+  ) -> ObserveToken
+
+  // For an alert whose buttons only dismiss it.
+  @discardableResult
+  public func alert(
+    _ state: UIBinding<AlertState<Never>?>, onDismiss: (() -> Void)? = nil
   ) -> ObserveToken
 
   @discardableResult
@@ -445,7 +451,8 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 - `SheetStyle` 不再存窗口，改存两个闭包：宿主准备好没有、宿主现在的窗口。窗口宿主照旧等 `isVisible`；视图控制器宿主等视图上屏，弹的时候取 `view.window`。
 - 不挡退出靠 `alert.window.preventsApplicationTerminationWhenModal = false`，在构造器里设。读 `alert.window` 会提前建出窗口，不影响之后再加按钮。
 - `alert(error:)` 的身份是「`NSError` 加本地化描述」：换成描述不同的错误，会收起旧的再弹新的。
-- 恢复：`(error as NSError).recoveryAttempter` 是 `NSObject` 时，点第几个按钮就调 `attemptRecovery(fromError:optionIndex:)`；没有恢复选项的只有一个「好」。
+- 恢复：点第几个按钮，就在警告框下屏、状态清空之后，对 `(error as NSError).recoveryAttempter` 调一次 `attemptRecovery(fromError:optionIndex:)`。等清空之后才做，恢复又失败、再设回同一个错误时才会重新弹出。Swift 为 `RecoverableError` 建的那个执行者不是 `NSObject`，要按 `AnyObject` 调。没有恢复选项的只有一个「好」。
+- `alert(_:onDismiss:action:)` 的 `action` 没有默认值：有默认值时，尾随闭包会被当成 `onDismiss`。
 
 ### 任务的生命周期
 
@@ -551,3 +558,4 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 | 2026-12-27 | 命令的动作不返回「处理了没有」，条件另给 `isEnabled` | 两种返回类型的重载并存时，多行闭包编译不过 |
 | 2026-12-27 | 拖放用垫底的透明视图 | 否了替换类和接管窗口的委托：前者与 0012 冲突，后者会占用 App 的委托 |
 | 2026-12-27 | Accepted | 用户批准，开始实现；没用几步同时做、每步交给 subagent |
+| 2026-12-27 | `alert(_:action:)` 拆出一个给 `AlertState<Never>` 的 | `action` 有默认值时，尾随闭包会被当成 `onDismiss` |

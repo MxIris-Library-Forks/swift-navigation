@@ -24,4 +24,4 @@
 | 0016 | [AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值](0016-appkit-list-and-focus-bindings.md) | Implemented |
 | 0017 | [由状态打开和关闭独立窗口](0017-appkit-standalone-windows.md) | Implemented |
 | 0018 | [列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板](0018-appkit-list-and-menu-contents.md) | Implemented |
-| draft | [由状态弹警告框，随界面起停的任务，键盘命令与文件拖放](draft-appkit-alerts-tasks-and-commands.md) | Accepted |
+| draft | [由状态弹警告框，随界面起停的任务，键盘命令与文件拖放](draft-appkit-alerts-tasks-and-commands.md) | In Progress |

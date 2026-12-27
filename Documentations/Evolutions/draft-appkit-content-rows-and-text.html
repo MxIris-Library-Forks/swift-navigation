@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-appkit-content-rows-and-text.md</code></dd></div>
@@ -208,7 +208,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <main class="content">
 
 <section id="summary"><h2>摘要</h2>
-<p>让四样界面内容直接跟着状态走：一块区域里显示哪个子页面；堆栈视图里有哪些行；只读文本视图里的文字；滚动视图停在末尾时，新内容来了继续停在末尾，用户滚走就不再跟。留下的行、正在编辑的文字、选中和滚动位置都不丢。都是新增，现有调用不用改。</p>
+<p>让四样界面内容直接跟着状态走：一块区域里显示哪个子页面；堆栈视图里有哪些行；只读文本视图里的文字；滚动视图停在末尾时，新内容来了继续停在末尾，用户滚走就不再跟。留下的行、正在编辑的文字、选中和滚动位置都不丢。都是新增，现有调用不用改；顺带修好双向文本绑定的一处崩溃：文字被模型换短之后按 ⌘Z。</p>
 <div class="callout"><p class="callout-title">要你定</p><p>没有悬着的问题。下面两条是没问就采用的假设，不同意就说：</p><ul><li>换页时不替新页面要焦点：焦点原来在旧页面里的话，会落到窗口上，要的话用 <code>bind(focus:)</code>。</li><li>停在末尾只管竖直方向。</li></ul>
 </div>
 </section>
@@ -238,7 +238,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <ul><li>标识决定有哪些行、什么顺序。留下的行还是原来那个视图，焦点和正在输入的文字都在。</li><li><code>content</code> 为一个元素造视图。同一标识的元素不相等时：给了 <code>update</code> 就更新原来的视图，没给就重造那一行。</li><li><code>update</code> 在造好之后也调用一次，所以显示内容的代码只写在 <code>update</code> 里就够了，与 <code>NSViewRepresentable</code> 相同。</li><li>堆栈里可以有别的视图：默认排在绑定时已有的视图后面，<code>after:</code> 指定跟在哪个视图后面，所以「标题、各行、添加按钮」放在一个堆栈里就行。</li><li><code>stretches: true</code> 让每一行与堆栈同宽（横向的堆栈是同高），减去边距。</li><li>在 <code>withAppKitAnimation</code> 里改状态，其余的行滑到新位置，新的行淡入。</li></ul>
 <h3>只读文本</h3>
 <p><code>NSTextView.bind(text:)</code> 与 <code>bind(attributedText:)</code> 收闭包，单向：</p>
-<ul><li>只替换不同的那一段，所以选中、滚动位置都在，往长文本末尾加几行也便宜。</li><li>选中的范围落在被替换的那一段里时，裁到剩下的部分。</li><li>要换成另一份文档、从头看起的，用 <code>onChange(of:)</code> 在换的时候滚回顶部。</li></ul>
+<ul><li>只替换不同的那一段，所以选中、滚动位置都在，往长文本末尾加几行也便宜。</li><li>选中的范围有一部分被替换时，裁到剩下的部分。</li><li>要换成另一份文档、从头看起的，用 <code>onChange(of:)</code> 在换的时候滚回顶部。</li></ul>
 <h3>停在末尾</h3>
 <p><code>NSScrollView.bind(followsEnd:)</code>，双向绑定一个 <code>Bool</code>：</p>
 <ul><li>为真时，内容变长、窗口缩放之后仍然停在末尾；设成真就滚到末尾，在 <code>withAppKitAnimation</code> 里带动画。</li><li>用户滚走就写回假，滚回末尾就写回真；代码里滚动、选中某行时滚过去，也一样算。</li><li>日志一直在长时，用触控板或滚动条往回滚一点就能停下。</li><li>表格、大纲、集合视图、文本视图都能用。</li></ul>
@@ -251,18 +251,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <svg viewBox="0 0 1000 350" role="img" aria-label="What changes in AppKitNavigation">
 <rect class="group" x="10" y="10" width="480" height="330" rx="10"/><text class="group-label" x="22" y="30">Bindings/</text>
 <rect class="box-added" x="25" y="42" width="450" height="64" rx="6"/><text x="35" y="61">NSViewController.swift</text><text class="caption" x="35" y="79">bind(content:in:)</text><text class="caption" x="35" y="95">unbindContent(in:)</text>
-<rect class="box-added" x="25" y="114" width="450" height="64" rx="6"/><text x="35" y="133">NSStackView.swift</text><text class="caption" x="35" y="151">bind(items:after:stretches:content:update:)</text><text class="caption" x="35" y="167">StackItems: the view and the last item of each identifier</text>
+<rect class="box-added" x="25" y="114" width="450" height="64" rx="6"/><text x="35" y="133">NSStackView.swift</text><text class="caption" x="35" y="151">bind(items:after:stretches:content:update:)</text><text class="caption" x="35" y="167">StackItemsBinding, StackRun</text>
 <rect class="box-changed" x="25" y="186" width="450" height="64" rx="6"/><text x="35" y="205">NSTextView.swift</text><text class="caption" x="35" y="223">+ bind(text: () -&gt; String)</text><text class="caption" x="35" y="239">+ bind(attributedText: () -&gt; NSAttributedString)</text>
 <rect class="box-added" x="25" y="258" width="450" height="64" rx="6"/><text x="35" y="277">NSScrollView.swift</text><text class="caption" x="35" y="295">bind(followsEnd:)</text><text class="caption" x="35" y="311">unbindFollowsEnd()</text>
 <rect class="group" x="560" y="10" width="430" height="330" rx="10"/><text class="group-label" x="572" y="30">Internal/</text>
-<rect class="box-kept" x="575" y="42" width="400" height="136" rx="6"/><text x="585" y="61">ObservedRead.swift</text><text class="caption" x="585" y="79">observeRead: follows only what is read,</text><text class="caption" x="585" y="95">and animates what is applied</text>
+<rect class="box-changed" x="575" y="42" width="400" height="136" rx="6"/><text x="585" y="61">ObservedRead.swift</text><text class="caption" x="585" y="79">observeRead: follows only what is read,</text><text class="caption" x="585" y="95">and animates what is applied</text><text class="caption" x="585" y="111">+ willChange, called before the change</text>
 <rect class="box-added" x="575" y="186" width="400" height="64" rx="6"/><text x="585" y="205">TextReplacement.swift</text><text class="caption" x="585" y="223">the part that differs,</text><text class="caption" x="585" y="239">and where a selection ends up</text>
 <rect class="box-added" x="575" y="258" width="400" height="64" rx="6"/><text x="585" y="277">EndFollower.swift</text><text class="caption" x="585" y="295">keeps a scroll view at its end,</text><text class="caption" x="585" y="311">and tells who moved it</text>
 <path class="arrow" d="M 475 74 L 575 74"/>
 <path class="arrow" d="M 475 146 L 575 146"/>
 <path class="arrow" d="M 475 204 L 520 204 L 520 164 L 575 164"/>
 <path class="arrow" d="M 475 232 L 575 232"/>
-<path class="arrow" d="M 475 290 L 575 290"/>
+<path class="arrow" d="M 475 282 L 540 282 L 540 172 L 575 172"/>
+<path class="arrow" d="M 475 306 L 575 306"/>
 </svg>
 </div>
 <p class="figure-caption">改了什么。</p>
@@ -281,8 +282,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <rect class="box-added" x="720" y="100" width="270" height="48" rx="6"/><text x="730" y="119">Somebody scrolled</text><text class="caption" x="730" y="137">followsEnd = is the end in view</text>
 <path class="arrow" d="M 640 132 L 720 132"/>
 <text class="caption" x="660" y="150">no</text>
-<rect class="box-kept" x="10" y="180" width="280" height="48" rx="6"/><text x="20" y="199">Live scroll away from the end</text><text class="caption" x="20" y="217">trackpad or scroller</text>
-<rect class="box-added" x="360" y="180" width="630" height="48" rx="6"/><text x="370" y="199">followsEnd = false</text><text class="caption" x="370" y="217">at once, whatever changes size meanwhile</text>
+<rect class="box-kept" x="10" y="180" width="280" height="48" rx="6"/><text x="20" y="199">Live scroll</text><text class="caption" x="20" y="217">trackpad, wheel or scroller</text>
+<rect class="box-added" x="360" y="180" width="630" height="48" rx="6"/><text x="370" y="199">followsEnd = is the end in view</text><text class="caption" x="370" y="217">at once, whatever changes size meanwhile; bouncing back does not count</text>
 <path class="arrow" d="M 290 204 L 360 204"/>
 </svg>
 </div>
@@ -323,14 +324,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="table-wrap"><table><thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
 <tbody>
 <tr><td><code>Bindings/NSViewController.swift</code> · <code>NSViewController</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(content:in:)</code>、<code>unbindContent(in:)</code></td><td>按状态换子页面</td><td class="numeric">1</td></tr>
-<tr><td><code>Bindings/NSStackView.swift</code> · <code>NSStackView</code>、<code>StackItems</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(items:…)</code> 两个重载、<code>unbindItems()</code>；记住每个标识的视图与上次的元素</td><td>行跟着数据走</td><td class="numeric">2</td></tr>
-<tr><td><code>Bindings/NSTextView.swift</code> · <code>NSTextView</code></td><td><span class="tag tag-changed">修改</span></td><td>加收闭包的 <code>bind(text:)</code>、<code>bind(attributedText:)</code></td><td>只读文本</td><td class="numeric">3</td></tr>
+<tr><td><code>Bindings/NSStackView.swift</code> · <code>NSStackView</code>、<code>StackItemsBinding</code>、<code>StackRun</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(items:…)</code> 两个重载、<code>unbindItems()</code>；一个记住每个标识的视图与上次的元素，一个管这些视图在堆栈里的位置</td><td>行跟着数据走</td><td class="numeric">2</td></tr>
+<tr><td><code>Bindings/NSTextView.swift</code> · <code>NSTextView</code></td><td><span class="tag tag-changed">修改</span></td><td>加收闭包的 <code>bind(text:)</code>、<code>bind(attributedText:)</code>；双向的 <code>bind(text:)</code> 换掉文字后清掉旧的撤销记录</td><td>只读文本；修一处已有的崩溃</td><td class="numeric">3</td></tr>
 <tr><td><code>Internal/TextReplacement.swift</code> · <code>TextReplacement</code></td><td><span class="tag tag-added">新增</span></td><td>找出两份文本不同的那一段，算出选中范围的新位置</td><td>不丢选中，不重排整份文本</td><td class="numeric">3</td></tr>
 <tr><td><code>Bindings/NSScrollView.swift</code> · <code>NSScrollView</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(followsEnd:)</code>、<code>unbindFollowsEnd()</code></td><td>停在末尾</td><td class="numeric">4</td></tr>
 <tr><td><code>Internal/EndFollower.swift</code> · <code>EndFollower</code></td><td><span class="tag tag-added">新增</span></td><td>监听尺寸与位置，滚到末尾，判断是不是用户滚走的</td><td>同上</td><td class="numeric">4</td></tr>
+<tr><td><code>Internal/ObservedRead.swift</code> · <code>observeRead</code></td><td><span class="tag tag-changed">修改</span></td><td>加一个 <code>willChange</code>，状态将要变时当场调用</td><td>新值到之前不去滚动</td><td class="numeric">4</td></tr>
 <tr><td><code>ContentBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>换页、编辑、生命周期</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
 <tr><td><code>StackItemsBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>增删挪、更新、位置、同宽</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
 <tr><td><code>ReadOnlyTextBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>选中、滚动、字体、属性</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
+<tr><td><code>TextViewBindingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>换掉文字后按 ⌘Z 不崩溃</td><td>双向绑定的旧问题</td><td class="numeric">3</td></tr>
 <tr><td><code>FollowsEndTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>变长、缩放、滚走、滚回、动画</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
 <tr><td><code>OffMainThreadCancellationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新的 token 在后台线程取消不崩溃</td><td>各绑定的共同保证</td><td class="numeric">1–4</td></tr>
 <tr><td><code>AppKit+ContentViewController.swift</code> · <code>ContentViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Pages and rows」示例页</td><td>演示步骤 1、2</td><td class="numeric">5</td></tr>
@@ -402,25 +405,25 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 <details>
 <summary>子页面</summary>
 <div class="details-body">
-<ul><li>令牌存在容器上，按容器替换；<code>unbindContent(in:)</code> 停止跟随，正在显示的页面留着。再绑定同一个容器时，先前那个绑定的页面由新绑定接手：不是同一个就移走。</li><li>先 <code>view.removeFromSuperview()</code> 再 <code>removeFromParent()</code>，然后 <code>addChild</code>、加视图、激活四条约束。</li><li>动画：<code>apply</code> 里有动画时，给容器图层加 <code>CATransition(.fade)</code>，时长与曲线取自 <code>NSAnimationContext.current</code>。</li><li>分栏控制器、标签页控制器的子控制器由它们自己排布，在它们的视图上用时 <code>reportIssue</code>，不显示；给一个自己的容器就可以。</li></ul>
+<ul><li>绑定存在视图控制器上，每个容器一个：闭包里多半用 <code>[unowned self]</code>，容器比视图控制器活得久时就不会再调用它。<code>unbindContent(in:)</code> 停止跟随，正在显示的页面留着。再绑定同一个容器时，先前那个绑定的页面由新绑定接手：不是同一个就移走。</li><li>先 <code>view.removeFromSuperview()</code> 再 <code>removeFromParent()</code>，然后 <code>addChild</code>、加视图、激活四条约束。</li><li>动画：<code>apply</code> 里有动画时，给容器图层加 <code>CATransition(.fade)</code>，时长与曲线取自 <code>NSAnimationContext.current</code>。</li><li>分栏控制器、标签页控制器每加一个子控制器就多一栏或一页，所以在它们身上用时 <code>reportIssue</code>，不显示；用在它们的子控制器上就可以。</li></ul>
 </div>
 </details>
 <details>
 <summary>堆栈视图的行</summary>
 <div class="details-body">
-<ul><li><code>StackItems</code> 记三样：各标识的视图、上次的元素、排在前面的那个视图（弱引用）。每次更新拼出这一格（gravity area）里完整的视图列表，一次 <code>setViews(_:in:)</code>；列表没变就不调用。</li><li>行放在前面那个视图所在的格子里；堆栈是空的就放进第一格，与 <code>addArrangedSubview(_:)</code> 相同。前面那个视图后来被移走，就从原来第一行的位置接着排。</li><li>藏起来的行（<code>detachesHiddenViews</code>）仍然算在列表里，不会丢。</li><li><code>stretches</code> 的约束在视图进了堆栈之后加，宽度减去 <code>edgeInsets</code>；边距变了，下次更新时跟上。</li><li>动画：先把还没排的版排完，再在动画组里换行、排版；新的行从透明变为不透明。</li></ul>
+<ul><li><code>StackItemsBinding</code> 记住各标识的视图与上次的元素；<code>StackRun</code> 弱引用排在前面的那个视图，还记住排在这些行前面的有哪些视图，所以没有行的时候前面那个视图被移走，位置也不乱；每次更新拼出这一格（gravity area）里完整的视图列表，一次 <code>setViews(_:in:)</code>，列表没变就不调用。再绑定时位置沿用下去，除非另给了 <code>after:</code>。</li><li>行放在前面那个视图所在的格子里；堆栈是空的就放进第一格，与 <code>addArrangedSubview(_:)</code> 相同。前面那个视图后来被移走，就从原来第一行的位置接着排。</li><li>藏起来的行（<code>detachesHiddenViews</code>）仍然算在列表里，不会丢。</li><li><code>stretches</code> 的约束在视图进了堆栈之后加，宽度减去 <code>edgeInsets</code>；边距变了，下次更新时跟上。堆栈暂时移出视图层级的行不加约束，加了会崩溃，回来之后的下次更新再加。</li><li>动画：在调用 <code>update</code> 之前先把还没排的版排完，再在动画组里换行、排版，这样 <code>update</code> 引起的高度变化也带动画；新的行从透明变为不透明。</li></ul>
 </div>
 </details>
 <details>
 <summary>只读文本</summary>
 <div class="details-body">
-<ul><li>纯文本与文本存储现在的内容比，所以可编辑的视图里用户改过的字，下次更新时会被换回来。带属性的文本与上次给的比；存储里的文字已经不同时，整份替换。</li><li>找不同：从两头各数相同的 UTF-16 单元，不切开代理对。一百万个字符约几毫秒，相等时更快。</li><li>替换后按改动前的范围算出选中的新位置，与 AppKit 自己挪的不同才设回去。</li><li>空的文本视图带上 <code>typingAttributes</code>；其余交给存储，沿用前面文字的属性。</li></ul>
+<ul><li>纯文本与文本存储现在的内容比，所以可编辑的视图里用户改过的字，下次更新时会被换回来。带属性的文本与上次给的比；存储里的文字已经被别处改过时，改与存储比。</li><li>找不同：从两头各数相同的 UTF-16 单元，不切开代理对。一百万个字符约几毫秒，相等时更快。</li><li>替换后按改动前的范围算出选中的新位置，与 AppKit 自己挪的不同才设回去。</li><li>新文字一律带上 <code>typingAttributes</code>：空的文本视图里没有别的属性可沿用；TextKit 1 给缺字的地方换过字体，沿用前一个字的属性就会连带用错字体。</li><li>换掉文字之后，清掉用户先前输入留下的撤销记录：它们按位置记，文字变短后再撤销会抛异常。只清登记在这份文本存储名下的，App 自己的撤销不受影响。已有的双向绑定同样有这个崩溃，一起修。</li><li>TextKit 2 的文本视图，在用户用触控板往回滚、文字又一直在长之后，会有一瞬间把自己算成只有一屏高，滚动视图就退到顶上不再回来；没有绑定的文本视图也一样。所以改完文字马上排一次版，发现被挪到上面，就把从原来看得见的地方到末尾排完，再放回原处。只在真的跳了时才花这几毫秒。</li></ul>
 </div>
 </details>
 <details>
 <summary>停在末尾</summary>
 <div class="details-body">
-<ul><li>「在末尾」：文档的最后 2 点以内看得见。放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。</li><li>滚到末尾：重复到高度不再变为止，最多几次，因为自动行高的表格滚过去才量出行高。TextKit 1 先排完版；读 <code>layoutManager</code> 之前先看 <code>textLayoutManager</code>，否则会把 TextKit 2 的视图降级。</li><li>自己带动画滚动的途中不判断；这时用户用触控板滚走，照样算离开。</li><li><code>documentView</code> 换掉时重新挂上监听。</li><li>文档坐标不翻转时，末尾在最下面，也就是 <code>minY</code>。</li></ul>
+<ul><li>末尾在哪由 <code>constrainBoundsRect(_:)</code> 说了算，边距和翻转的坐标都算在内。离它 2 点以内算「在末尾」；放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。</li><li>「尺寸变过」记成一个标记，不比较前后的值：表格带动画时，高度在同一轮里会来回变，可能恰好变回原值。边距变了也算。</li><li>触控板、滚轮、滚动条的滚动另有通知，当场就能判断离开还是回来，不看尺寸，这样日志一直在长也分得清。滚过头之后的回弹与「往回滚」方向相同，所以记住滚过头那一刻的末尾，回弹到那里为止都不算离开。</li><li>滚到末尾每轮一次，不强制表格马上排版：行高后来才量出来的，尺寸会再变一次，到时再滚；强制排版反而让动画途中来回跳。TextKit 1 先排完版；读 <code>layoutManager</code> 之前先看 <code>textLayoutManager</code>，否则会把 TextKit 2 的视图降级。</li><li>同一个值又送来一次时（它是某个更大的状态的一部分），补看一次这期间有没有人滚过，不当作已经处理。</li><li>状态一改就先记下「有新值在路上」（<code>observeRead</code> 的 <code>willChange</code>），新值到之前不滚。这样同一处改动里先加一行、再设成假、再用代码滚到别处，不会被拉回末尾。</li><li>自己带动画滚动的途中不判断，动画结束时再对一次；途中设成假就停在当下。</li><li>已知限制：按 Page Up 或用代码滚动的同一轮里内容恰好也变长，会当成内容变长，拉回末尾。</li></ul>
 </div>
 </details>
 </section>
@@ -428,13 +431,14 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 <details>
 <summary>现有机制、先例与小实验</summary>
 <div class="details-body">
-<ul><li><strong>现有机制</strong>：<ul><li><code>observeRead(_:apply:)</code>（<code>Internal/ObservedRead.swift</code>）只订阅「读」的那一半，<code>withAppKitAnimation</code> 的动画会包住 <code>apply</code>。</li><li>列表的 <code>bind(items:)</code>（<code>Bindings/NSTableViewItems.swift</code>）已经定下约定：标识决定有哪些行、什么顺序；同一标识的元素不相等才刷新那一行；标识重复就报出来，只留第一个。</li><li><code>NSTextView.bind(text:)</code>（<code>Bindings/NSTextView.swift</code>）是双向的，整份赋值，再把选中范围裁剪回去。</li></ul></li><li><strong>AppKitPlus、UIFoundation</strong>：都没有这四样。空状态画面 AppKitPlus 已有（<code>contentUnavailableConfiguration</code>）。</li><li><strong>SwiftUI 的先例</strong>（macOS 27.2 SDK 的 <code>.swiftinterface</code>）：<code>ForEach(_:id:content:)</code>；<code>defaultScrollAnchor(_:for:)</code>，其中 <code>.sizeChanges</code> 就是「在末尾就一直在末尾」；<code>NSViewRepresentable</code> 把「造视图」和「更新视图」分成两步，造完接着更新一次。</li><li><strong>小实验</strong>（<code>/tmp/spikes/ContentAndScrolling</code>，一次性程序，没有分支；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同）：<ul><li><strong>小实验：移走正在编辑的页面会怎样</strong> —— 结论：AppKit 在移走之前先结束编辑，文字写进文本框、动作照发，这时视图还在窗口里；文本框拒绝结束编辑时照样移走，没提交的文字丢掉。焦点落到窗口上。所以不用自己先收尾。证据：<code>Pages</code> 1、3、6，<code>end editing a “X”, window true</code> 在 <code>willDisappear</code> 之前。</li><li><strong>小实验：先移走还是先装上</strong> —— 结论：先移走，新页面加载时旧页面的文字已经写回模型；先装上则相反。证据：<code>Pages</code> 1、4 的调用顺序。</li><li><strong>小实验：换页的淡入淡出</strong> —— 结论：给容器的图层加一个 <code>CATransition</code>，视图当场换好，画面在两者之间渐变，中途再换也不用收拾。<code>transition(from:to:options:)</code> 则在动画结束前两个页面都在，焦点还留在旧页面里。证据：<code>Fades</code> 2，截图中心的颜色由红渐变为蓝；<code>Pages</code> 5。</li><li><strong>小实验：<code>setViews(_:in:)</code> 换一批行时，留下的行会不会受影响</strong> —— 结论：不会。留下的、挪了位置的行，焦点、正在编辑的文字、选中、与堆栈之间的约束、自定义间距都还在。证据：<code>Stacks</code> 1、6、7。</li><li><strong>小实验：怎样让行与堆栈同宽</strong> —— 结论：<code>alignment = .width</code> 不行，标签反而靠到了右边；只能给每行加约束。证据：<code>Stacks</code> 5。</li><li><strong>小实验：行进出能不能带动画</strong> —— 结论：能。在允许隐式动画的动画组里换行、再排一次版，其余的行滑到新位置，堆栈的高度跟着变。用 <code>animator().isHidden</code> 则是等时间到了直接跳过去。证据：<code>Moves</code> 1、3。</li><li><strong>小实验：改文本怎样不丢选中</strong> —— 结论：<code>string =</code> 把选中挪到末尾；只改文本存储里不同的那一段，前后的选中都跟着走，滚动位置不动，也不发「文字变了」的通知。选中范围里面被改时会塌成一个点，要自己算回来。空的文本视图里直接往存储写字会丢字体，要带上 <code>typingAttributes</code>。证据：<code>Texts</code> 1–4。</li><li><strong>小实验：带属性的文本能不能与存储直接比</strong> —— 结论：不能。旧排版引擎（TextKit 1）会给缺字的地方换字体，存进去就不相等了，要留一份上次给的。证据：<code>Texts</code> 5。</li><li><strong>小实验：怎样分清用户在滚和内容变长</strong> —— 结论：比尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：<code>Follow</code>（当场判断，自动行高时停不到底并误判）对 <code>FollowTables</code>（延后判断，48 步全对）。</li><li><strong>小实验：日志一直在长，慢慢往上滚能不能脱开</strong> —— 结论：只看尺寸不行，尺寸每次都变；触控板和滚动条的滚动另有通知，往上滚了就当场算离开。证据：<code>Race</code>，每次滚 3 点、同时加一行，40 次，表格与两种排版引擎都能脱开。</li><li><strong>小实验：旧排版引擎滚到末尾</strong> —— 结论：没排完版就滚，内容高度会一行一行地涨，来回滚上千次；先让它排完版，一次到位。证据：<code>FollowSpeed</code>（2,514 次）对加上 <code>ensureLayout</code> 之后的 <code>Baseline</code>（40 行滚 40 次）。</li><li><strong>小实验：跟随的开销</strong> —— 结论：50,000 行的文本里每次加一行，连同滚到末尾，新排版引擎 2.2 毫秒，旧的 8.2 毫秒，与直接调用 <code>scrollToEndOfDocument(_:)</code> 相当（2.3 与 8.2 毫秒）。证据：<code>Baseline</code>。</li></ul></li></ul>
+<ul><li><strong>现有机制</strong>：<ul><li><code>observeRead(_:apply:)</code>（<code>Internal/ObservedRead.swift</code>）只订阅「读」的那一半，<code>withAppKitAnimation</code> 的动画会包住 <code>apply</code>。</li><li>列表的 <code>bind(items:)</code>（<code>Bindings/NSTableViewItems.swift</code>）已经定下约定：标识决定有哪些行、什么顺序；同一标识的元素不相等才刷新那一行；标识重复就报出来，只留第一个。</li><li><code>NSTextView.bind(text:)</code>（<code>Bindings/NSTextView.swift</code>）是双向的，整份赋值，再把选中范围裁剪回去。</li></ul></li><li><strong>AppKitPlus、UIFoundation</strong>：都没有这四样。空状态画面 AppKitPlus 已有（<code>contentUnavailableConfiguration</code>）。</li><li><strong>SwiftUI 的先例</strong>（macOS 27.2 SDK 的 <code>.swiftinterface</code>）：<code>ForEach(_:id:content:)</code>；<code>defaultScrollAnchor(_:for:)</code>，其中 <code>.sizeChanges</code> 就是「在末尾就一直在末尾」；<code>NSViewRepresentable</code> 把「造视图」和「更新视图」分成两步，造完接着更新一次。</li><li><strong>小实验</strong>（<code>/tmp/spikes/ContentAndScrolling</code>，一次性程序，没有分支；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同）：<ul><li><strong>小实验：移走正在编辑的页面会怎样</strong> —— 结论：AppKit 在移走之前先结束编辑，文字写进文本框、动作照发，这时视图还在窗口里；文本框拒绝结束编辑时照样移走，没提交的文字丢掉。焦点落到窗口上。所以不用自己先收尾。证据：<code>Pages</code> 1、3、6，<code>end editing a “X”, window true</code> 在 <code>willDisappear</code> 之前。</li><li><strong>小实验：先移走还是先装上</strong> —— 结论：先移走，新页面加载时旧页面的文字已经写回模型；先装上则相反。证据：<code>Pages</code> 1、4 的调用顺序。</li><li><strong>小实验：换页的淡入淡出</strong> —— 结论：给容器的图层加一个 <code>CATransition</code>，视图当场换好，画面在两者之间渐变，中途再换也不用收拾。<code>transition(from:to:options:)</code> 则在动画结束前两个页面都在，焦点还留在旧页面里。证据：<code>Fades</code> 2，截图中心的颜色由红渐变为蓝；<code>Pages</code> 5。</li><li><strong>小实验：<code>setViews(_:in:)</code> 换一批行时，留下的行会不会受影响</strong> —— 结论：不会。留下的、挪了位置的行，焦点、正在编辑的文字、选中、与堆栈之间的约束、自定义间距都还在。证据：<code>Stacks</code> 1、6、7。</li><li><strong>小实验：怎样让行与堆栈同宽</strong> —— 结论：<code>alignment = .width</code> 不行，标签反而靠到了右边；只能给每行加约束。证据：<code>Stacks</code> 5。</li><li><strong>小实验：行进出能不能带动画</strong> —— 结论：能。在允许隐式动画的动画组里换行、再排一次版，其余的行滑到新位置，堆栈的高度跟着变。用 <code>animator().isHidden</code> 则是等时间到了直接跳过去。证据：<code>Moves</code> 1、3。</li><li><strong>小实验：改文本怎样不丢选中</strong> —— 结论：<code>string =</code> 把选中挪到末尾；只改文本存储里不同的那一段，前后的选中都跟着走，滚动位置不动，也不发「文字变了」的通知。选中范围里面被改时会塌成一个点，要自己算回来。空的文本视图里直接往存储写字会丢字体，要带上 <code>typingAttributes</code>。证据：<code>Texts</code> 1–4。</li><li><strong>小实验：带属性的文本能不能与存储直接比</strong> —— 结论：不能。旧排版引擎（TextKit 1）会给缺字的地方换字体，存进去就不相等了，要留一份上次给的。证据：<code>Texts</code> 5。</li><li><strong>小实验：怎样分清用户在滚和内容变长</strong> —— 结论：看尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变过、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：<code>Follow</code>（当场判断，自动行高时停不到底并误判）对 <code>FollowTables</code>（延后判断，48 步全对）。</li><li><strong>小实验：日志一直在长，慢慢往上滚能不能脱开</strong> —— 结论：只看尺寸不行，尺寸每次都变；触控板和滚动条的滚动另有通知，往上滚了就当场算离开。证据：<code>Race</code>，每次滚 3 点、同时加一行，40 次，表格与两种排版引擎都能脱开。</li><li><strong>小实验：旧排版引擎滚到末尾</strong> —— 结论：没排完版就滚，内容高度会一行一行地涨，来回滚上千次；先让它排完版，一次到位。证据：<code>FollowSpeed</code>（2,514 次）对加上 <code>ensureLayout</code> 之后的 <code>Baseline</code>（40 行滚 40 次）。</li><li><strong>小实验：跟随的开销</strong> —— 结论：50,000 行的文本里每次加一行，连同滚到末尾，新排版引擎 2.2 毫秒，旧的 8.2 毫秒，与直接调用 <code>scrollToEndOfDocument(_:)</code> 相当（2.3 与 8.2 毫秒）。证据：<code>Baseline</code>。</li></ul></li></ul>
 </div>
 </details>
 </section>
 <section id="impact"><h2>影响</h2>
 <h3>源码兼容性（source compatibility）</h3>
 <p>纯新增，现有调用点不用改。<code>NSTextView.bind(text:)</code> 多了收闭包的重载，参数类型不同，不会混淆。</p>
+<p>行为变化一处：双向的 <code>NSTextView.bind(text:)</code> 在模型换掉文字之后，用户先前输入的撤销记录会清掉；以前留着，按 ⌘Z 可能崩溃。</p>
 <h3>下游影响</h3>
 <ul><li>本仓库：<code>AppKitNavigation</code>、它的测试和 macOS 示例。</li><li>下游 App 改用新接口等 fork 发版后逐个项目做。</li></ul>
 <h3>文档与示例</h3>
@@ -444,25 +448,25 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 <details>
 <summary>1. 子页面</summary>
 <div class="details-body">
-<ul><li>显示闭包返回的控制器，贴满容器；状态变了换掉，返回 <code>nil</code> 就空着；返回同一个时不动，不重复调用出现与消失。</li><li>换下来的不再是子控制器，再换回来还是同一个视图。</li><li>旧页面正在编辑的文字先提交，再加载新页面。</li><li>新页面在容器其他子视图的下面。</li><li>新页面自己读到的状态变了，不会让外面再算一遍。</li><li>两个容器各显示各的；同一个容器再绑定，换掉前一个；取消后页面留着、不再跟随；控制器能释放。</li><li>带动画时容器有渐变，不带动画时没有。</li><li>用在分栏控制器自己的视图上，报出来，不显示。</li></ul>
+<ul><li>显示闭包返回的控制器，贴满容器；状态变了换掉，返回 <code>nil</code> 就空着；返回同一个时不动，不重复调用出现与消失。</li><li>换下来的不再是子控制器，再换回来还是同一个视图。</li><li>旧页面正在编辑的文字先提交，再加载新页面。</li><li>新页面在容器其他子视图的下面。</li><li>新页面自己读到的状态变了，不会让外面再算一遍。</li><li>两个容器各显示各的；同一个容器再绑定，换掉前一个；取消后页面留着、不再跟随；控制器能释放。</li><li>带动画时容器有渐变，不带动画时没有。</li><li>用在分栏控制器或标签页控制器上，报出来，不显示。</li></ul>
 </div>
 </details>
 <details>
 <summary>2. 堆栈视图的行</summary>
 <div class="details-body">
-<ul><li>行的顺序与元素一致；增、删、挪之后，留下的还是原来的视图。</li><li>正在编辑的行，别的行增删、它自己挪位置，都不打断。</li><li>元素变了：有 <code>update</code> 时更新原视图，只更新那一个；没有时只重造那一行。</li><li><code>update</code> 在造好之后调用一次。</li><li>默认排在已有视图后面；<code>after:</code> 排在指定的视图后面；之后加进来的视图不会混到行中间。</li><li><code>stretches</code> 时与堆栈同宽，减去边距；横向时同高。</li><li>藏起来的行、自定义间距都保留；标识重复时报出来，只留第一个。</li><li>造视图时读到的状态不算订阅；再绑定换掉前一批行；取消后行留着；视图能释放。</li><li>带动画时，其余的行从旧位置滑过去。</li></ul>
+<ul><li>行的顺序与元素一致；增、删、挪之后，留下的还是原来的视图。</li><li>正在编辑的行，别的行增删、它自己挪位置，都不打断。</li><li>元素变了：有 <code>update</code> 时更新原视图，只更新那一个；没有时只重造那一行。</li><li><code>update</code> 在造好之后调用一次。</li><li>默认排在已有视图后面；<code>after:</code> 排在指定的视图后面；之后加进来的视图不会混到行中间；没有行时前面那个视图被移走，位置也不乱。</li><li><code>stretches</code> 时与堆栈同宽，减去边距；横向时同高。</li><li>藏起来的行、自定义间距都保留；标识重复时报出来，只留第一个。</li><li>造视图时读到的状态不算订阅；再绑定换掉前一批行；取消后行留着；视图能释放。</li><li>带动画时，其余的行从旧位置滑过去，<code>update</code> 改了高度也一样；新的行就在自己的位置上淡入。</li></ul>
 </div>
 </details>
 <details>
 <summary>3. 只读文本</summary>
 <div class="details-body">
-<ul><li>文字跟随状态；追加、改开头、改中间时，选中的文字和滚动位置不变。</li><li>选中的部分被改时，裁到剩下的。</li><li>空视图里的第一份文字用视图的字体与颜色，清空再填也一样。</li><li>不拆开表情符号；两份文本没有共同之处时整份替换。</li><li>带属性的文本：只变了属性也会更新，相同就不动。</li><li>不发文字变化的通知，不能撤销；<code>unbindText()</code> 停止跟随；与双向的绑定互相替换。</li></ul>
+<ul><li>文字跟随状态；追加、改开头、改中间时，选中的文字和滚动位置不变；文本视图排版时一瞬间缩成一屏高也不变。</li><li>选中的范围有一部分被改时，裁到剩下的；整个圈住被改的那一段时，换进来的也算。</li><li>空视图里的第一份文字用视图的字体与颜色，清空再填也一样。</li><li>不拆开表情符号；两份文本没有共同之处时整份替换。</li><li>带属性的文本：只变了属性也会更新，相同就不动。</li><li>新文字的字体不受前面汉字、表情被换掉的字体影响。</li><li>用户改过字、文字又被换掉之后按 ⌘Z，不崩溃，也不影响别的撤销；双向的绑定也一样。</li><li>不发文字变化的通知，不能撤销；<code>unbindText()</code> 停止跟随；与双向的绑定互相替换。</li></ul>
 </div>
 </details>
 <details>
 <summary>4. 停在末尾</summary>
 <div class="details-body">
-<ul><li>为真时，表格加行、文本加字、窗口缩放之后都在末尾；自动行高的表格、两种排版引擎都一样。</li><li>滚走写回假，之后内容变长不动；滚回末尾写回真。</li><li>内容一直变长的同时慢慢往回滚，能停下。</li><li>从模型设成真就滚到末尾；带动画时途中不写回假。</li><li>内容比可见区域短时一直为真；有内容边距时末尾不被挡住。</li><li>换了文档视图仍然有效；取消后不再滚动；视图能释放。</li></ul>
+<ul><li>为真时，表格加行、文本加字、窗口缩放之后都在末尾；自动行高的表格、两种排版引擎都一样。</li><li>滚走写回假，之后内容变长不动；滚回末尾写回真。</li><li>内容一直变长的同时慢慢往回滚，能停下；滚回末尾，能接着跟。</li><li>从模型设成真就滚到末尾；带动画时途中不写回假。</li><li>内容比可见区域短时一直为真；有内容边距时末尾不被挡住。</li><li>只横向滚动不算；边距后来变了也跟上；滚过头回弹时来了新内容，不算离开。</li><li>加内容的同时设成假，不会写回真，也不会被拉回末尾；动画途中设成假、解除绑定或重新绑定，都停下原来的动画。</li><li>状态所在的结构体里别的字段变了，同时用代码滚走，照样写回假；远跳到还没量过高度的地方也一样。</li><li>换了文档视图仍然有效；取消后不再滚动；视图能释放。</li></ul>
 </div>
 </details>
 <details>
@@ -486,7 +490,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 </section>
 <section id="log"><h2>决策日志</h2>
 <details>
-<summary>7 条，最近一条：Accepted</summary>
+<summary>12 条，最近一条：选中的范围把被替换的那一段整个圈住时，换进来的文字也算选中</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -499,6 +503,11 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 <tr><td class="numeric">2026-12-27</td><td>「是不是用户滚走的」等这一轮忙完再判断</td><td>否了收到通知当场判断：自动行高的表格会停不到底，还会误判</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>换页只收一个闭包</td><td>否了「值 + 造页面」两个闭包：9 处下游都把页面存着重复用，一个闭包就够</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>Accepted</td><td>用户批准，开始实现；没用几步同时做、每步交给 subagent</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>尺寸有没有变过用标记，不比较前后的值</td><td>macOS 26 上，带动画的自动行高表格高度来回变，恰好变回原值时被误判成用户滚走</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>双向的 <code>bind(text:)</code> 也清掉旧的撤销记录</td><td>审查只读绑定时发现同类的旧崩溃：用户打了字，模型把文字换短，再按 ⌘Z 就抛异常</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>文本被 TextKit 2 挪到顶上时，由库放回去</td><td>问题出在 AppKit，但「往回滚着看日志，新行一来就跳到顶」正是这次要做好的场景；否了写进文档让 App 改用 TextKit 1</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>滚到末尾后不强制表格排版</td><td>带动画时会来回跳；等尺寸再变时补滚一次，结果相同</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>选中的范围把被替换的那一段整个圈住时，换进来的文字也算选中</td><td>只裁掉圈住一半的部分；在选中范围两端之外加的文字不算</td></tr>
 </tbody>
 </table>
 </div>

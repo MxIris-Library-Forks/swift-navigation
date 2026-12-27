@@ -143,10 +143,13 @@ extension NSTextView {
             defer { shownText = newText }
             guard let replacement = TextReplacement(from: oldText, to: newText) else { return }
             replaceText(replacement) {
+                textStorage.beginEditing()
                 textStorage.replaceCharacters(
                     in: replacement.range,
                     with: newText.attributedSubstring(from: replacement.newRange)
                 )
+                textStorage.setParagraphStyles(of: newText, around: replacement.newRange)
+                textStorage.endEditing()
             }
         }
         observationTokens[\NSTextView.string] = token
@@ -240,6 +243,34 @@ extension NSTextView {
     /// ``AppKit/NSTextView/bind(attributedText:)``. The text stays.
     public func unbindText() {
         removeBinding(to: \NSTextView.string)
+    }
+}
+
+extension NSTextStorage {
+    /// Gives the paragraphs around a range the styles that they have in another text, which has the
+    /// same characters.
+    ///
+    /// A text storage has one style for each paragraph, that of its first character. What is left of a
+    /// paragraph whose start was replaced has the style of a character that is gone.
+    @MainActor
+    fileprivate func setParagraphStyles(of text: NSAttributedString, around range: NSRange) {
+        let paragraphRange = (text.string as NSString).paragraphRange(for: range)
+        var differences: [(style: NSParagraphStyle?, range: NSRange)] = []
+        text.enumerateAttribute(.paragraphStyle, in: paragraphRange) { style, range, _ in
+            let style = style as? NSParagraphStyle
+            enumerateAttribute(.paragraphStyle, in: range) { presentStyle, range, _ in
+                if presentStyle as? NSParagraphStyle != style {
+                    differences.append((style, range))
+                }
+            }
+        }
+        for (style, range) in differences {
+            if let style {
+                addAttribute(.paragraphStyle, value: style, range: range)
+            } else {
+                removeAttribute(.paragraphStyle, range: range)
+            }
+        }
     }
 }
 #endif

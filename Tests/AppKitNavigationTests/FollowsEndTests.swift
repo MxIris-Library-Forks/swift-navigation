@@ -116,6 +116,28 @@
       XCTAssertEqual(shown.gap, 0)
     }
 
+    /// A trackpad can pull at a document that is all in view, and it bounces back.
+    @MainActor
+    func testPullingAtAShortDocument() {
+      for followsEnd in [true, false] {
+        let log = Log(lineCount: 2)
+        log.followsEnd = followsEnd
+        let shown = makeTable(log)
+        shown.scrollView.bind(followsEnd: log.followsEndBinding)
+        settle()
+        log.writes = []
+
+        for offset in [-10, -20, -5, 0, 10, 0] {
+          shown.scrollView.contentView.scroll(to: NSPoint(x: 0, y: offset))
+          NotificationCenter.default.post(
+            name: NSScrollView.didLiveScrollNotification, object: shown.scrollView
+          )
+          settle()
+        }
+        XCTAssertEqual(log.writes, [])
+      }
+    }
+
     /// The end of a view that is not flipped is at its bottom, where its coordinates start.
     @MainActor
     func testTheEndOfAViewThatIsNotFlipped() {

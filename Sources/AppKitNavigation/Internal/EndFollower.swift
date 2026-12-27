@@ -199,7 +199,7 @@
 
     private func somebodyScrolled() {
       let isAtEnd = isAtEnd
-      guard followsEnd != isAtEnd else { return }
+      guard followsEnd != isAtEnd, !isAllInView else { return }
       followsEnd = isAtEnd
       onChange(isAtEnd)
     }
@@ -214,14 +214,24 @@
 
     /// How far the clip view goes, or `nil` without a document.
     private var endOffset: CGFloat? {
+      furthestOffset(towardsEnd: true)
+    }
+
+    private func furthestOffset(towardsEnd: Bool) -> CGFloat? {
       guard let scrollView, let documentView = scrollView.documentView else { return nil }
       let clipView = scrollView.contentView
       var bounds = clipView.bounds
       let distance = documentView.frame.height + bounds.height
-      bounds.origin.y = clipView.isFlipped
+      bounds.origin.y = clipView.isFlipped == towardsEnd
         ? documentView.frame.maxY + distance
         : documentView.frame.minY - distance
       return clipView.constrainBoundsRect(bounds).minY
+    }
+
+    /// Whether there is nowhere to scroll to. A trackpad can still pull at such a document.
+    private var isAllInView: Bool {
+      guard let startOffset = furthestOffset(towardsEnd: false), let endOffset else { return true }
+      return distance(from: startOffset, to: endOffset) < 1
     }
 
     private var isAtEnd: Bool {

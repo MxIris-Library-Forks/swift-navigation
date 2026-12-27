@@ -149,7 +149,7 @@ AppKitNavigation
   Internal/
 +   TextReplacement.swift                  the part that differs, and where a selection ends up
 +   EndFollower.swift                      keeps a scroll view at its end
-    ObservedRead.swift                     observeRead, used by all but the last
+~   ObservedRead.swift                     observeRead, now tells when a change is on its way
 ```
 
 滚动视图动了，是谁动的：
@@ -167,8 +167,9 @@ at the end of the turn
 +   a size changed meanwhile  -> content or window; followsEnd? to the end again
 +   no size changed           -> somebody scrolled; followsEnd = is the end in view
 
-live scroll (trackpad, scroller) away from the end
-+ -> followsEnd = false, at once, whatever changes size meanwhile
+live scroll (trackpad, wheel, scroller)
++ -> followsEnd = is the end in view, at once, whatever changes size meanwhile
++    bouncing back from beyond the end does not count
 ```
 
 ## 界面原型图
@@ -314,6 +315,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 ### 只读文本
 
 - 纯文本与文本存储现在的内容比，所以可编辑的视图里用户改过的字，下次更新时会被换回来。带属性的文本与上次给的比；存储里的文字已经被别处改过时，改与存储比。
+- 文本存储把每一段的段落样式统一成段首字符的样式，所以段首被换掉之后，按新文本把这一段的样式重设一遍，不留下已经不在的字符的样式。
 - 找不同：从两头各数相同的 UTF-16 单元，不切开代理对。一百万个字符约几毫秒，相等时更快。
 - 替换后按改动前的范围算出选中的新位置，与 AppKit 自己挪的不同才设回去。
 - 新文字一律带上 `typingAttributes`：空的文本视图里没有别的属性可沿用；TextKit 1 给缺字的地方换过字体，沿用前一个字的属性就会连带用错字体。
@@ -324,7 +326,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 
 - 末尾在哪由 `constrainBoundsRect(_:)` 说了算，边距和翻转的坐标都算在内。离它 2 点以内算「在末尾」；放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。
 - 「尺寸变过」记成一个标记，不比较前后的值：表格带动画时，高度在同一轮里会来回变，可能恰好变回原值。边距变了也算。
-- 触控板、滚轮、滚动条的滚动另有通知，当场就能判断离开还是回来，不看尺寸，这样日志一直在长也分得清。滚过头之后的回弹与「往回滚」方向相同，所以记住滚过头那一刻的末尾，回弹到那里为止都不算离开。
+- 触控板、滚轮、滚动条的滚动另有通知，当场就能判断离开还是回来，不看尺寸，这样日志一直在长也分得清。内容全部看得见时，触控板下拉再弹回不算滚动。滚过头之后的回弹与「往回滚」方向相同，所以记住滚过头那一刻的末尾，回弹到那里为止都不算离开。
 - 滚到末尾每轮一次，不强制表格马上排版：行高后来才量出来的，尺寸会再变一次，到时再滚；强制排版反而让动画途中来回跳。TextKit 1 先排完版；读 `layoutManager` 之前先看 `textLayoutManager`，否则会把 TextKit 2 的视图降级。
 - 同一个值又送来一次时（它是某个更大的状态的一部分），补看一次这期间有没有人滚过，不当作已经处理。
 - 状态一改就先记下「有新值在路上」（`observeRead` 的 `willChange`），新值到之前不滚。这样同一处改动里先加一行、再设成假、再用代码滚到别处，不会被拉回末尾。
@@ -377,7 +379,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
      - 选中的范围有一部分被改时，裁到剩下的；整个圈住被改的那一段时，换进来的也算。
      - 空视图里的第一份文字用视图的字体与颜色，清空再填也一样。
      - 不拆开表情符号；两份文本没有共同之处时整份替换。
-     - 带属性的文本：只变了属性也会更新，相同就不动。
+     - 带属性的文本：只变了属性也会更新，相同就不动；段首被换掉后，段落样式照新文本；存储里的文字被用户改过，下次更新照样换对。
      - 新文字的字体不受前面汉字、表情被换掉的字体影响。
      - 用户改过字、文字又被换掉之后按 ⌘Z，不崩溃，也不影响别的撤销；双向的绑定也一样。
      - 不发文字变化的通知，不能撤销；`unbindText()` 停止跟随；与双向的绑定互相替换。
@@ -387,7 +389,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
      - 滚走写回假，之后内容变长不动；滚回末尾写回真。
      - 内容一直变长的同时慢慢往回滚，能停下；滚回末尾，能接着跟。
      - 从模型设成真就滚到末尾；带动画时途中不写回假。
-     - 内容比可见区域短时一直为真；有内容边距时末尾不被挡住。
+     - 内容比可见区域短时一直为真，触控板下拉再弹回也不变；有内容边距时末尾不被挡住。
      - 只横向滚动不算；边距后来变了也跟上；滚过头回弹时来了新内容，不算离开。
      - 加内容的同时设成假，不会写回真，也不会被拉回末尾；动画途中设成假、解除绑定或重新绑定，都停下原来的动画。
      - 状态所在的结构体里别的字段变了，同时用代码滚走，照样写回假；远跳到还没量过高度的地方也一样。

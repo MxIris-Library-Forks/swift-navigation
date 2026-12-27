@@ -129,7 +129,9 @@
     /// not to have those.
     @MainActor
     func testTextAfterCharactersFromAnotherFont() {
-      for textKit in TextKit.allCases {
+      // NB: Where the user has clicked, or what they have selected, decides on the typing attributes.
+      let selections = [NSRange(location: 0, length: 0), NSRange(location: 2, length: 0), NSRange(location: 0, length: 2)]
+      for (textKit, selection) in TextKit.allCases.flatMap({ textKit in selections.map { (textKit, $0) } }) {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         let model = Report("漢字")
         let reader = makeReader(textKit)
@@ -138,13 +140,14 @@
         settle()
 
         for text in ["漢字abc", "漢字abc😀", "漢字abc😀def"] {
+          reader.view.setSelectedRange(selection)
           model.text = text
           settle()
           let last = reader.view.textStorage?.attribute(
             .font, at: (text as NSString).length - 1, effectiveRange: nil
           )
           if text.last?.isASCII == true {
-            XCTAssertEqual(last as? NSFont, font, "\(text), \(textKit)")
+            XCTAssertEqual(last as? NSFont, font, "\(text), \(textKit), \(selection)")
           }
         }
       }
@@ -240,6 +243,55 @@
         XCTAssertEqual(reader.view.string, model.text)
         XCTAssertEqual(reader.color(at: 1), .labelColor, "\(textKit)")
         XCTAssertEqual(reader.selectedText, "value", "\(textKit)")
+      }
+    }
+
+    /// A text storage has one paragraph style per paragraph, that of its first character. So a
+    /// character that goes can take the style with it that the rest was given.
+    @MainActor
+    func testParagraphStylesFollowTheText() {
+      let indented = NSMutableParagraphStyle()
+      indented.headIndent = 40
+      for textKit in TextKit.allCases {
+        let model = StyledReport()
+        model.text = NSMutableAttributedString(string: "* ", attributes: [.paragraphStyle: indented])
+        model.text.append(NSAttributedString(string: "Name\nmore"))
+        let reader = makeReader(textKit)
+        reader.view.bind(attributedText: { model.text })
+        settle()
+        func headIndent(at location: Int) -> CGFloat? {
+          let style = reader.view.textStorage?.attribute(.paragraphStyle, at: location, effectiveRange: nil)
+          return (style as? NSParagraphStyle)?.headIndent
+        }
+        XCTAssertEqual(headIndent(at: 0), 40, "\(textKit)")
+
+        reader.select("am")
+        model.text = NSMutableAttributedString(string: "Name\nmore")
+        settle()
+        XCTAssertEqual(reader.view.string, "Name\nmore")
+        XCTAssertNotEqual(headIndent(at: 0), 40, "\(textKit)")
+        XCTAssertNotEqual(headIndent(at: 3), 40, "\(textKit)")
+        XCTAssertEqual(reader.selectedText, "am", "\(textKit)")
+      }
+    }
+
+    @MainActor
+    func testAnEditOfAnAttributedTextIsTakenBackWithTheNextChange() {
+      for textKit in TextKit.allCases {
+        let model = Report("one two")
+        let reader = makeReader(textKit)
+        reader.view.isEditable = true
+        reader.view.bind(attributedText: { model.attributedText })
+        settle()
+        reader.view.insertText("typed ", replacementRange: NSRange(location: 0, length: 0))
+
+        model.text = "one"
+        settle()
+        XCTAssertEqual(reader.view.string, "one", "\(textKit)")
+        reader.view.insertText("", replacementRange: NSRange(location: 0, length: 3))
+        model.text = "one two three"
+        settle()
+        XCTAssertEqual(reader.view.string, "one two three", "\(textKit)")
       }
     }
 
@@ -417,6 +469,12 @@
     ) {
       ranges.append(editedRange)
     }
+  }
+
+  @Observable
+  @MainActor
+  private final class StyledReport {
+    var text = NSMutableAttributedString()
   }
 
   @Observable

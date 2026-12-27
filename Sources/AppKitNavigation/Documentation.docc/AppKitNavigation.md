@@ -62,6 +62,35 @@ statusItem.menu = NSMenu { [unowned self] menu in
 }
 ```
 
+### Pages, rows and text
+
+A part of a window shows the view controller that a closure returns, and hands over to another one
+when the state it reads changes. A stack view has a view for each item of a collection, which stays,
+with the text being edited in it, for as long as the item does:
+
+```swift
+bind(content: { [unowned self] in
+  switch model.section {
+  case .tracks: tracksViewController
+  case .albums: albumsViewController
+  }
+})
+
+stackView.bind(items: { [unowned self] in model.conditions }) { [unowned self] condition in
+  ConditionView(model: model, id: condition.id)
+} update: { view, condition in
+  view.titleLabel.stringValue = condition.title
+}
+```
+
+A text view that only shows a text replaces the part that has changed, so what the user has selected
+stays selected. A scroll view stays at the end of a log as it grows, until the user scrolls away:
+
+```swift
+logTextView.bind(text: { [unowned self] in model.log })
+logScrollView.bind(followsEnd: $model.followsLog)
+```
+
 ### Tasks and changes
 
 A task runs while a view is on screen, and is cancelled when it no longer is. With an identifier, it
@@ -155,6 +184,8 @@ to something that can outlive the object, capture the object `weak` instead.
 - ``AppKit/NSSegmentedControl``
 - ``AppKit/NSProgressIndicator``
 - ``AppKit/NSTextView``
+- ``AppKit/NSScrollView``
+- ``AppKit/NSStackView``
 - ``AppKit/NSTableView``
 - ``AppKit/NSOutlineView``
 - ``AppKit/NSCollectionView``

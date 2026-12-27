@@ -61,13 +61,14 @@
       let model = PageModel()
       let host = makePageHost()
       let (first, second) = (Page("first"), Page("second"))
-      first.field.addAction { model.text = $0.stringValue }
+      first.onEndEditing = { model.text = $0 }
       let textAsItLoaded = Recorded("")
       second.onLoad = { textAsItLoaded.value = model.text }
       host.controller.bind(content: { model.page == 0 ? first : second })
       host.window.makeFirstResponder(first.field)
       let editor = try XCTUnwrap(host.window.firstResponder as? NSTextView)
       editor.insertText("typed", replacementRange: editor.selectedRange())
+      XCTAssertEqual(model.text, "")
 
       model.page = 1
       settle()
@@ -296,10 +297,11 @@
     var text = ""
   }
 
-  private final class Page: NSViewController {
+  private final class Page: NSViewController, NSTextFieldDelegate {
     let field = NSTextField(string: "")
     var events: [String] = []
     var onLoad: () -> Void = {}
+    var onEndEditing: (String) -> Void = { _ in }
 
     init(_ title: String) {
       super.init(nibName: nil, bundle: nil)
@@ -315,8 +317,13 @@
       events.append("load")
       view = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 60))
       field.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
+      field.delegate = self
       view.addSubview(field)
       onLoad()
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+      onEndEditing(field.stringValue)
     }
 
     override func viewWillAppear() {

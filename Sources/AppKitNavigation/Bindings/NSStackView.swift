@@ -23,7 +23,8 @@
     ///
     /// `update` runs for a view that has just been made, and again whenever its item is not equal
     /// to the one that had its identifier before. So everything that depends on the item belongs
-    /// there. Without `update`, an item that has changed is given a new view.
+    /// there. Without `update`, an item that has changed is given a new view, which ends an edit in
+    /// the previous one.
     ///
     /// Only what `items` reads is followed, and not what `content` and `update` read. A view can
     /// follow the model with an observation of its own.

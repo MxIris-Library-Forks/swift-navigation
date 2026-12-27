@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-appkit-alerts-tasks-and-commands.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary"><h2>摘要</h2>
+<p>给 AppKitNavigation 补四块：由状态弹警告框，一行就能建好，弹着时也能退出 App；任务随界面出现和消失起停，值变了才做一次；列表和文本框响应回车、Delete、Esc 与方向键，不用建子类；把文件拖进视图或窗口。都是新增，现有调用不用改；唯一的行为变化是，用 <code>AlertState</code> 建的警告框不再挡住退出。</p>
+<div class="callout"><p class="callout-title">要你定</p><p>没有悬着的问题。下面两条是没问就采用的假设，不同意就说：</p><ul><li>警告框不挡退出，作为默认。要挡的，建好后把 <code>alert.window.preventsApplicationTerminationWhenModal</code> 设回 <code>true</code>。</li><li>任务的起停照 AppKit 的「出现、消失」，不照 SwiftUI：下游手写的就是前者，最小化后继续轮询也没有意义。</li></ul>
+</div>
+</section>
+<section id="motivation"><h2>动机</h2>
+<p>2026-12-27 重新搜了依赖本库的 11 个项目（范围与 0018 相同）。前几批绑定落地后，剩下最多的是这些：</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>手写的代码</th><th>数量</th><th>例子</th></tr></thead>
+<tbody>
+<tr><td>手工拼一个 <code>NSAlert</code>：样式、标题、说明、按钮各一行</td><td>40 个，其中 22 个已经由状态驱动</td><td><code>Machina/…/CrashInspector/Main/CrashWindowController.swift:51</code></td></tr>
+<tr><td>关掉 <code>preventsApplicationTerminationWhenModal</code>，否则弹着警告框时退不了 App</td><td>7 个文件</td><td>同上 <code>:226</code>；<code>EntitlementWindowController.swift:56</code></td></tr>
+<tr><td>视图控制器要等 <code>viewDidAppear</code> 拿到窗口，才能挂警告框或面板，再用标志位防重复</td><td>2 个文件</td><td><code>PrivateSymbols/…/SymbolImportView.swift:212</code></td></tr>
+<tr><td><code>viewDidAppear</code> 建任务、<code>viewDidDisappear</code> 取消；或每次出现时刷新一次</td><td>9 个文件</td><td><code>LaunchpadAwakener/…/OrganizerSplitViewController.swift:69</code></td></tr>
+<tr><td>值变了就取消旧任务、重新开一个；有的忘了取消</td><td>4 个文件</td><td><code>LogInspector/Entry/EntryDetailViewController.swift:74</code></td></tr>
+<tr><td>用 <code>lastObserved…</code> 记住上次的值，变了才动作</td><td>6 个文件 7 处</td><td><code>MachXPCInspector/Calls/CallListViewController.swift:250</code>、<code>:261</code></td></tr>
+<tr><td>为了响应回车、Delete、左右键，建表格子类或覆写控制器的 <code>keyDown</code></td><td>5 个子类、2 个控制器</td><td><code>swift-disassembler/…/ListingTableView.swift:16</code></td></tr>
+<tr><td>实现文本框的委托，处理回车、Esc、上下键</td><td>3 个文件</td><td><code>LaunchdHub/Editor/KeyPaletteViewController.swift:83</code></td></tr>
+<tr><td>接收拖进来的文件：过滤、悬停反馈、落下</td><td>4 个文件</td><td><code>MassKillGuard/Settings/ProtectedAppsViewController.swift:310</code></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="proposal"><h2>提议方案</h2>
+<h3>警告框</h3>
+<p><strong>一行建好</strong>：<code>NSAlert(title:message:style:configure:)</code> 收标题与说明，在闭包里加按钮、附加视图。<code>addButton(_:role:action:)</code> 加一个带闭包的按钮，角色与 <code>ButtonState</code> 相同：取消键响应 Esc，危险键不响应回车。</p>
+<p><strong>由状态弹出</strong>，三种写法：</p>
+<ul><li>模型里存自己的类型：照旧用 <code>sheet(item:)</code>，闭包里返回上面那样的警告框。</li><li>模型里存 <code>AlertState</code>：<code>alert($model.alert) { action in }</code>，与 SwiftUI 版同形。</li><li>模型里存错误：<code>alert(error: $model.error)</code>，用系统的 <code>NSAlert(error:)</code>；错误自带恢复选项时，点了哪个就执行哪个。</li></ul>
+<p><code>alert</code> 在 <code>NSWindow</code> 和 <code>NSViewController</code> 上都有。</p>
+<p><strong>视图控制器也能挂 sheet</strong>：<code>NSViewController.sheet(…)</code> 收窗口、警告框、存取面板，与 <code>NSWindow.sheet</code> 同样的五种形状，等视图上屏再弹。视图控制器的内容照旧用 <code>present(…, style: .sheet)</code>。</p>
+<p><strong>不挡退出</strong>：上面两个构造器与 <code>alert(error:)</code> 建的警告框，弹着时按 ⌘Q 会先收起再退出，与 SwiftUI 相同；状态照用户关闭处理，写回 <code>nil</code>。App 自己 <code>NSAlert()</code> 建的不动。</p>
+<h3>随界面起停的任务</h3>
+<p><code>task</code> 与 <code>task(id:)</code>，在 <code>NSViewController</code> 和 <code>NSView</code> 上都有：</p>
+<ul><li>视图在屏幕上时运行，离开屏幕就取消，回来再从头运行。「在屏幕上」与 <code>viewDidAppear</code> / <code>viewDidDisappear</code> 的判断一致，最小化和隐藏 App 都算离开。</li><li><code>id:</code> 收一个闭包，它读到的状态变了、结果也变了，就取消旧任务重新开一个。不在屏幕上时只记住，回来再开。</li><li>同一轮 run loop 里移走又放回的，不算离开。</li><li>动作运行期间，库替它留着视图或控制器，所以闭包里写 <code>[unowned self]</code> 是安全的，与 <code>observe</code> 的约定一致。</li></ul>
+<h3>值变了才做一次</h3>
+<p><code>onChange(of:initial:_:)</code>，任何 <code>NSObject</code> 上都有：</p>
+<ul><li><code>of:</code> 收一个返回可比较值的闭包，只跟随它读到的状态；动作里读了什么不算。</li><li>结果与上次相等就不调用。动作可以收新旧两个值，也可以什么都不收。</li><li>第一次默认不调用，<code>initial: true</code> 时调用，这时新旧两个值相同。</li></ul>
+<h3>键盘命令</h3>
+<p><code>NSView.onCommand(_:isEnabled:perform:)</code>：视图有焦点时，按下对应的键就执行动作，这个键不再往下走。</p>
+<ul><li>收的是命令而不是按键，由系统的键绑定翻译。常用的有现成的名字：<code>.submit</code>（回车与 Enter）、<code>.delete</code>（⌫ 与 ⌦）、<code>.cancel</code>（Esc）、<code>.moveUp</code>、<code>.moveDown</code>、<code>.moveLeft</code>、<code>.moveRight</code>；别的用 <code>AppKitCommand(#selector(…))</code> 自己建。</li><li><code>isEnabled</code> 返回假时当作没有登记，按键照常走，例如没有选中行时回车仍归默认按钮。</li><li>「有焦点」与 <code>bind(focus:)</code> 的定义相同，文本框在编辑时算有焦点。表格里正在编辑单元格时，⌫ 归文字，不会删行。</li><li>输入法还有待定文字时一律放过。</li><li>同一个视图上再登记同一个命令，换掉前一个。</li></ul>
+<h3>文件拖放</h3>
+<p><code>NSView.fileDropDestination(where:isTargeted:action:)</code>，<code>NSWindow</code> 上也有：</p>
+<ul><li><code>where:</code> 逐个判断收不收；一个都不收就不接受拖放，光标上的数字是收下的个数，动作只拿到收下的。</li><li><code>isTargeted</code> 在能落下的拖放进入和离开时各调用一次，用来画高亮。</li><li>松手那一刻再按 <code>where:</code> 查一遍，因为条件可能已经变了。</li><li>窗口弹着 sheet 时不接受。</li><li>视图里自己接收拖放的控件优先。</li></ul>
+<h3>非目标</h3>
+<ul><li><strong><code>onAppear</code>、<code>onDisappear</code></strong>：控制器覆写 <code>viewWillAppear</code> 就行；要异步刷新的用 <code>task</code>。</li><li><strong><code>await</code> 一个警告框的答案</strong>：AppKitPlus 的 <code>present(for:)</code> 与系统的 <code>beginSheetModal(for:)</code> 都已经是异步的。</li><li><strong>带 ⌘ 的快捷键、全局热键</strong>：前者归菜单项，后者是另一类功能。</li><li><strong>照普通字符响应按键</strong>：会抢走列表的输入定位（type select）。</li><li><strong>拖出、排序、文件以外的内容、文件承诺（file promise）</strong>：排序归数据源；其余下游没有用到，视图上可以用 AppKitPlus 的 <code>NSDropInteraction</code>。</li><li><strong>分栏的初始宽度</strong>：7 个文件在手写，但与状态无关，适合放进 AppKitPlus 或 UIFoundation。</li><li><strong>0016 的双击动作不自动带上回车</strong>：两者分开登记，各写一行，免得改变现有 App 的行为。</li></ul>
+</section>
+<section id="architecture"><h2>架构图</h2>
+<ul class="legend"><li><i class="swatch swatch-added"></i>新增</li><li><i class="swatch swatch-changed"></i>修改</li><li><i class="swatch swatch-kept"></i>不变</li></ul>
+<div class="figure">
+<svg viewBox="0 0 1000 350" role="img" aria-label="What changes in AppKitNavigation">
+<rect class="group" x="10" y="10" width="320" height="330" rx="10"/><text class="group-label" x="22" y="30">Navigation/</text>
+<rect class="box-added" x="25" y="42" width="290" height="64" rx="6"/><text x="35" y="61">Alert.swift</text><text class="caption" x="35" y="79">alert(_:action:)  AlertState</text><text class="caption" x="35" y="95">alert(error:)</text>
+<rect class="box-changed" x="25" y="114" width="290" height="64" rx="6"/><text x="35" y="133">Sheet.swift</text><text class="caption" x="35" y="151">+ NSViewController.sheet(...)</text><text class="caption" x="35" y="167">SheetStyle asks its host for the window</text>
+<rect class="group" x="345" y="10" width="320" height="330" rx="10"/><text class="group-label" x="357" y="30">Bindings/</text>
+<rect class="box-changed" x="360" y="42" width="290" height="64" rx="6"/><text x="370" y="61">NSAlert.swift</text><text class="caption" x="370" y="79">+ init(title:message:style:configure:)</text><text class="caption" x="370" y="95">+ addButton(_:role:action:)</text>
+<rect class="box-added" x="360" y="114" width="290" height="48" rx="6"/><text x="370" y="133">OnChange.swift</text><text class="caption" x="370" y="151">NSObject.onChange(of:initial:_:)</text>
+<rect class="box-added" x="360" y="170" width="290" height="48" rx="6"/><text x="370" y="189">ViewTask.swift</text><text class="caption" x="370" y="207">task(_:), task(id:_:)</text>
+<rect class="box-added" x="360" y="226" width="290" height="48" rx="6"/><text x="370" y="245">NSViewCommands.swift</text><text class="caption" x="370" y="263">onCommand(_:isEnabled:perform:)</text>
+<rect class="box-added" x="360" y="282" width="290" height="48" rx="6"/><text x="370" y="301">FileDropDestination.swift</text><text class="caption" x="370" y="319">fileDropDestination(where:...)</text>
+<rect class="group" x="680" y="10" width="310" height="330" rx="10"/><text class="group-label" x="692" y="30">Internal/</text>
+<rect class="box-kept" x="695" y="42" width="280" height="48" rx="6"/><text x="705" y="61">PresentationStyle, bindPresentation</text><text class="caption" x="705" y="79">who shows, when it has ended</text>
+<rect class="box-kept" x="695" y="114" width="280" height="48" rx="6"/><text x="705" y="133">ObservedRead.swift</text><text class="caption" x="705" y="151">follows only what is read</text>
+<rect class="box-added" x="695" y="170" width="280" height="48" rx="6"/><text x="705" y="189">OnScreenTask.swift</text><text class="caption" x="705" y="207">uses RunLoopWait (changed), observeRead</text>
+<rect class="box-added" x="695" y="226" width="280" height="48" rx="6"/><text x="705" y="245">CommandMonitor.swift</text><text class="caption" x="705" y="263">one event monitor for the app</text>
+<rect class="box-added" x="695" y="282" width="280" height="48" rx="6"/><text x="705" y="301">FileDropView.swift</text><text class="caption" x="705" y="319">clear, behind everything</text>
+<path class="arrow" d="M 650 138 L 695 138"/>
+<path class="arrow" d="M 650 194 L 695 194"/>
+<path class="arrow" d="M 650 250 L 695 250"/>
+<path class="arrow" d="M 650 306 L 695 306"/>
+</svg>
+</div>
+<p class="figure-caption">改了什么。</p>
+<div class="figure">
+<svg viewBox="0 0 1000 285" role="img" aria-label="How a key becomes an action">
+<rect class="box-kept" x="10" y="20" width="190" height="48" rx="6"/><text x="20" y="39">keyDown</text><text class="caption" x="20" y="57">NSApplication.sendEvent</text>
+<rect class="box-added" x="245" y="20" width="260" height="48" rx="6"/><text x="255" y="39">CommandMonitor</text><text class="caption" x="255" y="57">which view has focus?</text>
+<rect class="box-added" x="550" y="20" width="440" height="48" rx="6"/><text x="560" y="39">CommandInterpreter</text><text class="caption" x="560" y="57">interpretKeyEvents(_:) -&gt; insertNewline:</text>
+<path class="arrow" d="M 200 44 L 245 44"/>
+<path class="arrow" d="M 505 44 L 550 44"/>
+<rect class="box-added" x="550" y="120" width="440" height="48" rx="6"/><text x="560" y="139">Registered for that view, and isEnabled()</text><text class="caption" x="560" y="157">AppKitCommand.submit contains insertNewline:</text>
+<path class="arrow" d="M 770 68 L 770 120"/>
+<rect class="box-added" x="550" y="220" width="440" height="48" rx="6"/><text x="560" y="239">perform()</text><text class="caption" x="560" y="257">the key ends here</text>
+<path class="arrow" d="M 770 168 L 770 220"/>
+<text class="caption" x="780" y="200">yes</text>
+<rect class="box-kept" x="10" y="220" width="495" height="48" rx="6"/><text x="20" y="239">NSWindow.sendEvent, keyDown(with:)</text><text class="caption" x="20" y="257">as if there were no monitor</text>
+<path class="arrow" d="M 375 68 L 375 220"/>
+<path class="arrow" d="M 550 144 L 440 144 L 440 220"/>
+<text class="caption" x="452" y="200">no</text>
+<text class="caption" x="20" y="120">nothing registered for the view,</text>
+<text class="caption" x="20" y="137">or composing with an input method</text>
+</svg>
+</div>
+<p class="figure-caption">一个按键怎样变成动作。</p>
+<div class="figure">
+<svg viewBox="0 0 1000 190" role="img" aria-label="When a task starts and is cancelled">
+<rect class="box-added" x="10" y="20" width="250" height="48" rx="6"/><text x="20" y="39">view.task(id:) { ... }</text><text class="caption" x="20" y="57">OnScreenTask</text>
+<rect class="box-added" x="330" y="20" width="270" height="48" rx="6"/><text x="340" y="39">Waiting</text><text class="caption" x="340" y="57">until the view is on screen</text>
+<rect class="box-added" x="700" y="20" width="290" height="48" rx="6"/><text x="710" y="39">Running</text><text class="caption" x="710" y="57">keeps the host while it runs</text>
+<path class="arrow" d="M 260 44 L 330 44"/>
+<path class="arrow" d="M 600 34 L 700 34"/>
+<path class="arrow" d="M 700 56 L 600 56"/>
+<text class="caption" x="606" y="27">on screen</text>
+<text class="caption" x="604" y="74">off: cancel</text>
+<rect class="box-kept" x="330" y="130" width="270" height="48" rx="6"/><text x="340" y="149">id changes</text><text class="caption" x="340" y="167">remembered</text>
+<path class="arrow" d="M 465 130 L 465 68"/>
+<rect class="box-kept" x="700" y="130" width="290" height="48" rx="6"/><text x="710" y="149">id changes</text><text class="caption" x="710" y="167">cancel, start again</text>
+<path class="arrow" d="M 845 130 L 845 68"/>
+</svg>
+</div>
+<p class="figure-caption">任务怎样起停。</p>
+</section>
+<section id="interface"><h2>界面原型图</h2>
+<p>两个示例页是新界面，弹出方式那一页多一组。</p>
+<ul class="legend"><li><i class="swatch swatch-added"></i>新增</li><li><i class="swatch swatch-changed"></i>修改</li></ul>
+<div class="figure">
+<svg viewBox="0 0 1000 376" role="img" aria-label="Tasks example page">
+<rect class="group" x="10" y="10" width="980" height="356" rx="10"/><text class="group-label" x="22" y="30">TasksViewController : XiblessViewController&lt;NSView&gt;</text>
+<text class="caption" x="25" y="54">While on screen</text>
+<rect class="box-added" x="25" y="62" width="950" height="82" rx="6"/><rect class="box-added" x="40" y="72" width="920" height="28" rx="6"/><text class="caption" x="50" y="90">Seconds on screen</text><text class="caption" x="520" y="90">secondsLabel : NSTextField · counted by task { }</text>
+<rect class="box-added" x="40" y="106" width="920" height="28" rx="6"/><text class="caption" x="50" y="124">Times started</text><text class="caption" x="520" y="124">startsLabel : NSTextField</text>
+<text class="caption" x="25" y="162">Restarted by a value</text>
+<rect class="box-added" x="25" y="170" width="950" height="82" rx="6"/><rect class="box-added" x="40" y="180" width="920" height="28" rx="6"/><text class="caption" x="50" y="198">Look up</text><text class="caption" x="520" y="198">queryField : NSTextField  lookupIndicator</text>
+<rect class="box-added" x="40" y="214" width="920" height="28" rx="6"/><text class="caption" x="50" y="232">Result</text><text class="caption" x="520" y="232">resultLabel : NSTextField · set by task(id: model.query)</text>
+<text class="caption" x="25" y="270">Changes</text>
+<rect class="box-added" x="25" y="278" width="950" height="82" rx="6"/><rect class="box-added" x="40" y="288" width="920" height="28" rx="6"/><text class="caption" x="50" y="306">Size</text><text class="caption" x="520" y="306">sizeControl : NSSegmentedControl  [Same]</text>
+<rect class="box-added" x="40" y="322" width="920" height="28" rx="6"/><text class="caption" x="50" y="340">&quot;Small -&gt; Large&quot;</text><text class="caption" x="520" y="340">changesLabel : NSTextField · onChange(of: model.size)</text>
+</svg>
+</div>
+<p class="figure-caption">「Tasks and changes」示例页。</p>
+<div class="figure">
+<svg viewBox="0 0 1000 386" role="img" aria-label="Keyboard example page">
+<rect class="group" x="10" y="10" width="980" height="366" rx="10"/><text class="group-label" x="22" y="30">KeyboardViewController : XiblessViewController&lt;NSView&gt;</text>
+<text class="caption" x="25" y="54">List</text>
+<rect class="box-added" x="25" y="62" width="950" height="152" rx="6"/><rect class="box-added" x="40" y="72" width="920" height="28" rx="6"/><text class="caption" x="50" y="90">Filter</text><text class="caption" x="520" y="90">filterField : NSSearchField · .moveUp .moveDown .submit .cancel</text>
+<rect class="box-added" x="40" y="106" width="920" height="62" rx="6"/><text x="50" y="125">tableView</text><text class="caption" x="50" y="143">NSTableView in NSScrollView · bind(items:), bind(selection:) · .submit opens, .delete removes</text>
+<rect class="box-added" x="40" y="176" width="920" height="28" rx="6"/><text class="caption" x="50" y="194">Opened</text><text class="caption" x="520" y="194">openedLabel : NSTextField</text>
+<text class="caption" x="25" y="236">Files</text>
+<rect class="box-added" x="25" y="244" width="950" height="120" rx="6"/><rect class="box-added" x="40" y="254" width="920" height="62" rx="6"/><text x="50" y="273">dropBox</text><text class="caption" x="50" y="291">NSBox &quot;Drop pictures here&quot; · fileDropDestination(where: is a picture) · accent border while targeted</text>
+<rect class="box-added" x="40" y="324" width="920" height="28" rx="6"/><text class="caption" x="50" y="342">Dropped</text><text class="caption" x="520" y="342">droppedLabel : NSTextField</text>
+</svg>
+</div>
+<p class="figure-caption">「Keyboard and files」示例页。</p>
+<div class="figure">
+<svg viewBox="0 0 1000 196" role="img" aria-label="Alerts in the presentation gallery">
+<rect class="box-changed" x="10" y="10" width="980" height="176" rx="10"/><text class="group-label" x="22" y="30">PresentationGalleryViewController : XiblessViewController&lt;NSView&gt;</text>
+<text class="caption" x="25" y="54">Alerts</text>
+<rect class="box-added" x="25" y="62" width="950" height="116" rx="6"/><rect class="box-added" x="40" y="72" width="920" height="28" rx="6"/><text class="caption" x="50" y="90">From an item</text><text class="caption" x="520" y="90">itemAlertState  [Show] · sheet(item:) with NSAlert(title:)</text>
+<rect class="box-added" x="40" y="106" width="920" height="28" rx="6"/><text class="caption" x="50" y="124">From an AlertState</text><text class="caption" x="520" y="124">stateAlertState  [Show] · alert(model.alert)</text>
+<rect class="box-added" x="40" y="140" width="920" height="28" rx="6"/><text class="caption" x="50" y="158">From an error</text><text class="caption" x="520" y="158">errorAlertState  [Show] · alert(error: model.error)</text>
+</svg>
+</div>
+<p class="figure-caption">「Presentation styles」示例页多出的一组。</p>
+<div class="tree">
+<ul><li><span class="node node-added">TasksViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span><ul><li><span class="node node-added">FormSection &quot;While on screen&quot;</span><ul><li><span class="node node-added">FormRow &quot;Seconds on screen&quot;</span><ul><li><span class="node node-added">secondsLabel <span class="type">: NSTextField</span></span><span class="note">value: model.secondsOnScreen, counted by task { }</span></li></ul></li><li><span class="node node-added">FormRow &quot;Times started&quot;</span><ul><li><span class="node node-added">startsLabel <span class="type">: NSTextField</span></span><span class="note">value: model.startCount</span></li></ul></li></ul></li><li><span class="node node-added">FormSection &quot;Restarted by a value&quot;</span><ul><li><span class="node node-added">FormRow &quot;Look up&quot;</span><ul><li><span class="node node-added">queryField <span class="type">: NSTextField</span></span><span class="note">value: model.query</span></li><li><span class="node node-added">lookupIndicator <span class="type">: NSProgressIndicator</span></span><span class="note">bind(isAnimated: model.isLookingUp)</span></li></ul></li><li><span class="node node-added">FormRow &quot;Result&quot;</span><ul><li><span class="node node-added">resultLabel <span class="type">: NSTextField</span></span><span class="note">value: model.result, set by task(id: model.query)</span></li></ul></li></ul></li><li><span class="node node-added">FormSection &quot;Changes&quot;</span><ul><li><span class="node node-added">FormRow &quot;Size&quot;</span><ul><li><span class="node node-added">sizeControl <span class="type">: NSSegmentedControl value: model.size</span></span></li><li><span class="node node-added">NSButton &quot;Same&quot;</span><span class="note">sets model.size to what it is</span></li></ul></li><li><span class="node node-added">FormRow</span><ul><li><span class="node node-added">changesLabel <span class="type">: NSTextField</span></span><span class="note">value: model.changes, added to by onChange(of: model.size)</span></li></ul></li></ul></li></ul></li><li><span class="node node-added">KeyboardViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span><ul><li><span class="node node-added">FormSection &quot;List&quot;</span><ul><li><span class="node node-added">FormRow &quot;Filter&quot;</span><ul><li><span class="node node-added">filterField <span class="type">: NSSearchField</span></span><span class="note">onCommand: .moveUp .moveDown .submit .cancel</span></li></ul></li><li><span class="node node-added">NSScrollView</span><ul><li><span class="node node-added">tableView <span class="type">: NSTableView</span></span><span class="note">bind(items:), bind(selection:); onCommand: .submit .delete</span></li></ul></li><li><span class="node node-added">FormRow &quot;Opened&quot;</span><ul><li><span class="node node-added">openedLabel <span class="type">: NSTextField</span></span><span class="note">value: model.openedFruit</span></li></ul></li></ul></li><li><span class="node node-added">FormSection &quot;Files&quot;</span><ul><li><span class="node node-added">dropBox <span class="type">: NSBox</span></span><span class="note">fileDropDestination(where: is a picture)</span></li><li><span class="node node-added">FormRow &quot;Dropped&quot;</span><ul><li><span class="node node-added">droppedLabel <span class="type">: NSTextField</span></span><span class="note">value: model.droppedFileNames</span></li></ul></li></ul></li></ul></li><li><span class="node node-changed">PresentationGalleryViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span><ul><li><span class="node node-added">FormSection &quot;Alerts&quot;</span><ul><li><span class="node node-added">FormRow &quot;From an item&quot;</span><ul><li><span class="node node-added">NSButton &quot;Show&quot;</span><span class="note">sheet(item: model.deletion) with NSAlert(title:)</span></li></ul></li><li><span class="node node-added">FormRow &quot;From an AlertState&quot;</span><ul><li><span class="node node-added">NSButton &quot;Show&quot;</span><span class="note">alert(model.alert)</span></li></ul></li><li><span class="node node-added">FormRow &quot;From an error&quot;</span><ul><li><span class="node node-added">NSButton &quot;Show&quot;</span><span class="note">alert(error: model.error)</span></li></ul></li></ul></li></ul></li></ul>
+</div>
+</section>
+<section id="map"><h2>改动地图</h2>
+<div class="table-wrap"><table><thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+<tbody>
+<tr><td><code>Bindings/NSAlert.swift</code> · <code>NSAlert</code></td><td><span class="tag tag-changed">修改</span></td><td><code>init(title:message:style:configure:)</code>、<code>addButton(_:role:action:)</code>；<code>init(state:handler:)</code> 建的不挡退出；带恢复选项的错误执行选中的恢复</td><td>一行建好警告框</td><td class="numeric">1</td></tr>
+<tr><td><code>Navigation/Sheet.swift</code> · <code>NSViewController</code>、<code>SheetStyle</code></td><td><span class="tag tag-changed">修改</span></td><td><code>NSViewController.sheet</code> 五个重载；<code>SheetStyle</code> 从「哪个窗口」改成「宿主现在的窗口、准备好没有」</td><td>视图控制器挂警告框与面板</td><td class="numeric">1</td></tr>
+<tr><td><code>Navigation/Alert.swift</code> · <code>NSWindow</code>、<code>NSViewController</code></td><td><span class="tag tag-added">新增</span></td><td><code>alert(_:onDismiss:action:)</code>、<code>alert(error:onDismiss:)</code></td><td>由状态弹警告框</td><td class="numeric">1</td></tr>
+<tr><td><code>Bindings/OnChange.swift</code> · <code>NSObject</code></td><td><span class="tag tag-added">新增</span></td><td><code>onChange(of:initial:_:)</code> 两个重载</td><td>值变了才做一次</td><td class="numeric">2</td></tr>
+<tr><td><code>Bindings/ViewTask.swift</code> · <code>NSView</code>、<code>NSViewController</code></td><td><span class="tag tag-added">新增</span></td><td><code>task(priority:_:)</code>、<code>task(id:priority:_:)</code></td><td>随界面起停的任务</td><td class="numeric">3</td></tr>
+<tr><td><code>Internal/OnScreenTask.swift</code> · <code>OnScreenTask</code></td><td><span class="tag tag-added">新增</span></td><td>等上屏、开任务、等离屏、取消；<code>id</code> 变了重开</td><td>视图与控制器共用</td><td class="numeric">3</td></tr>
+<tr><td><code>Internal/RunLoopWait.swift</code> · <code>NSView</code>、<code>NSViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>加「与 AppKit 的出现、消失一致」的判断</td><td>现有的判断不看隐藏</td><td class="numeric">3</td></tr>
+<tr><td><code>Bindings/NSViewCommands.swift</code> · <code>NSView</code>、<code>AppKitCommand</code></td><td><span class="tag tag-added">新增</span></td><td><code>onCommand(_:isEnabled:perform:)</code> 与命令类型</td><td>键盘命令</td><td class="numeric">4</td></tr>
+<tr><td><code>Internal/CommandMonitor.swift</code> · <code>CommandMonitor</code>、<code>CommandInterpreter</code></td><td><span class="tag tag-added">新增</span></td><td>全 App 一个本地监视器：找到有焦点的视图，翻译按键，调用登记的动作</td><td>不建子类、不替换系统方法</td><td class="numeric">4</td></tr>
+<tr><td><code>Bindings/NSView.swift</code> · <code>NSView</code></td><td><span class="tag tag-changed">修改</span></td><td>有焦点的判断从文件私有改成模块内可用</td><td>键盘命令用同一个定义</td><td class="numeric">4</td></tr>
+<tr><td><code>Bindings/FileDropDestination.swift</code> · <code>NSView</code>、<code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>fileDropDestination(where:isTargeted:action:)</code>、<code>removeFileDropDestination()</code></td><td>文件拖放</td><td class="numeric">5</td></tr>
+<tr><td><code>Internal/FileDropView.swift</code> · <code>FileDropView : NSView</code></td><td><span class="tag tag-added">新增</span></td><td>垫在最底层的透明视图，实现 <code>NSDraggingDestination</code></td><td>同上</td><td class="numeric">5</td></tr>
+<tr><td><code>AlertPresentationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>警告框的构造、按钮、由状态弹出、错误、退出</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+<tr><td><code>SheetPresentationTests.swift</code>、<code>PresentationOverloadTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>视图控制器的 <code>sheet</code>；五种形状都能编过</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+<tr><td><code>OnChangeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>值变了才调用、初次、生命周期</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
+<tr><td><code>ViewTaskTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>起停、<code>id</code>、释放</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
+<tr><td><code>CommandTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>命令翻译、焦点、放过、文本框与输入法</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
+<tr><td><code>FileDropDestinationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>过滤、高亮、落下、sheet、优先级</td><td>覆盖步骤 5</td><td class="numeric">5</td></tr>
+<tr><td><code>OffMainThreadCancellationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新的 token 在后台线程取消不崩溃</td><td>各绑定的共同保证</td><td class="numeric">1–5</td></tr>
+<tr><td><code>AppKit+TasksViewController.swift</code> · <code>TasksViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Tasks and changes」示例页</td><td>演示步骤 2、3</td><td class="numeric">6</td></tr>
+<tr><td><code>AppKit+KeyboardViewController.swift</code> · <code>KeyboardViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Keyboard and files」示例页</td><td>演示步骤 4、5</td><td class="numeric">6</td></tr>
+<tr><td><code>AppKit+PresentationGalleryViewController.swift</code> · <code>PresentationGalleryViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>加「Alerts」一组：三种写法各一行</td><td>演示步骤 1</td><td class="numeric">6</td></tr>
+<tr><td><code>AppKitCaseStudies.swift</code>、<code>Examples/Examples.xcodeproj</code></td><td><span class="tag tag-changed">修改</span></td><td>登记两页</td><td>出现在侧边栏</td><td class="numeric">6</td></tr>
+<tr><td><code>Documentation.docc/AppKitNavigation.md</code></td><td><span class="tag tag-changed">修改</span></td><td>概述加一段，登记 <code>AppKitCommand</code>；弹出一组补上警告框的说明</td><td>新接口要能从首页找到</td><td class="numeric">6</td></tr>
+<tr><td><code>swift-navigation-bindings</code> skill（iCloud 的 <code>AgentInstructions/Global/Skills/</code>）</td><td><span class="tag tag-changed">修改</span></td><td>加警告框、任务、键盘、拖放几节，常见错误表加几行</td><td>写 App 的 agent 靠它选接口</td><td class="numeric">6</td></tr>
+</tbody></table></div></section>
+<section id="design"><h2>详细设计</h2>
+<details>
+<summary>公开接口</summary>
+<div class="details-body">
+<pre><code>extension NSAlert {
+  public convenience init(
+    title: String,
+    message: String = "",
+    style: NSAlert.Style = .warning,
+    configure: (_ alert: NSAlert) -&gt; Void = { _ in }
+  )
+
+  @discardableResult
+  public func addButton(
+    _ title: String, role: ButtonStateRole? = nil, action: @escaping () -&gt; Void = {}
+  ) -&gt; NSButton
+}
+
+// NSWindow and NSViewController:
+extension NSWindow {
+  @discardableResult
+  public func alert&lt;Action&gt;(
+    _ state: UIBinding&lt;AlertState&lt;Action&gt;?&gt;,
+    onDismiss: (() -&gt; Void)? = nil,
+    action handler: @escaping (_ action: Action?) -&gt; Void = { (_: Never?) in }
+  ) -&gt; ObserveToken
+
+  @discardableResult
+  public func alert&lt;Failure: Error&gt;(
+    error: UIBinding&lt;Failure?&gt;, onDismiss: (() -&gt; Void)? = nil
+  ) -&gt; ObserveToken
+}
+
+extension NSViewController {
+  // The five shapes of NSWindow.sheet: isPresented, item, item with a binding, and both with `id:`.
+  @discardableResult
+  public func sheet&lt;Item: Identifiable, Content: WindowBackedContent&gt;(
+    item: UIBinding&lt;Item?&gt;,
+    onDismiss: (() -&gt; Void)? = nil,
+    content: @escaping (Item) -&gt; Content
+  ) -&gt; ObserveToken
+}
+
+extension NSObject {
+  @discardableResult
+  public func onChange&lt;Value: Equatable&gt;(
+    of value: @escaping () -&gt; Value,
+    initial: Bool = false,
+    _ action: @escaping (_ oldValue: Value, _ newValue: Value) -&gt; Void
+  ) -&gt; ObserveToken
+
+  // The same with an action that takes nothing.
+}
+
+// NSView and NSViewController:
+extension NSViewController {
+  @discardableResult
+  public func task(
+    priority: TaskPriority = .userInitiated, _ action: @escaping @MainActor () async -&gt; Void
+  ) -&gt; ObserveToken
+
+  @discardableResult
+  public func task&lt;Identifier: Equatable&gt;(
+    id: @escaping () -&gt; Identifier,
+    priority: TaskPriority = .userInitiated,
+    _ action: @escaping @MainActor () async -&gt; Void
+  ) -&gt; ObserveToken
+}
+
+public struct AppKitCommand: Hashable, Sendable {
+  public init(_ selectors: Selector...)
+
+  public static let submit: Self     // insertNewline:
+  public static let delete: Self     // deleteBackward:, deleteForward:
+  public static let cancel: Self     // cancelOperation:
+  public static let moveUp: Self
+  public static let moveDown: Self
+  public static let moveLeft: Self
+  public static let moveRight: Self
+}
+
+extension NSView {
+  @discardableResult
+  public func onCommand(
+    _ command: AppKitCommand,
+    isEnabled: @escaping () -&gt; Bool = { true },
+    perform action: @escaping () -&gt; Void
+  ) -&gt; ObserveToken
+}
+
+// NSView and NSWindow:
+extension NSView {
+  @discardableResult
+  public func fileDropDestination(
+    where isIncluded: @escaping (_ url: URL) -&gt; Bool = { _ in true },
+    isTargeted: @escaping (_ isTargeted: Bool) -&gt; Void = { _ in },
+    action: @escaping (_ urls: [URL]) -&gt; Void
+  ) -&gt; ObserveToken
+
+  public func removeFileDropDestination()
+}</code></pre>
+<p>用起来是这样：</p>
+<pre><code>contentWindow.sheet(item: $viewModel.trashRequest) { [unowned self] request in
+  NSAlert(title: request.question, message: "macOS does not write them again.") { alert in
+    alert.addButton("Move to Trash", role: .destructive) { self.viewModel.moveToTrash(request) }
+    alert.addButton("Cancel", role: .cancel)
+  }
+}
+contentWindow.sheet(item: $viewModel.failure) { NSAlert(title: $0.title, message: $0.explanation) }
+
+task(id: { [unowned self] in viewModel.entry?.id }) { [unowned self] in
+  try? await Task.sleep(for: .milliseconds(150))
+  guard !Task.isCancelled else { return }
+  await viewModel.findWriter()
+}
+
+tableView.onCommand(.submit, isEnabled: { [unowned self] in viewModel.hasSelection }) { [unowned self] in
+  viewModel.openSelection()
+}
+tableView.onCommand(.delete) { [unowned self] in viewModel.removeSelection() }
+
+contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [unowned self] _ in
+} action: { [unowned self] urls in
+  open(urls)
+}</code></pre>
+<p>最后一处两个闭包都写出来是为了展示形状；不需要高亮时写 <code>fileDropDestination(where:action:)</code> 就行。</p>
+</div>
+</details>
+<details>
+<summary>警告框与错误</summary>
+<div class="details-body">
+<ul><li><code>SheetStyle</code> 不再存窗口，改存两个闭包：宿主准备好没有、宿主现在的窗口。窗口宿主照旧等 <code>isVisible</code>；视图控制器宿主等视图上屏，弹的时候取 <code>view.window</code>。</li><li>不挡退出靠 <code>alert.window.preventsApplicationTerminationWhenModal = false</code>，在构造器里设。读 <code>alert.window</code> 会提前建出窗口，不影响之后再加按钮。</li><li><code>alert(error:)</code> 的身份是「<code>NSError</code> 加本地化描述」：换成描述不同的错误，会收起旧的再弹新的。</li><li>恢复：<code>(error as NSError).recoveryAttempter</code> 是 <code>NSObject</code> 时，点第几个按钮就调 <code>attemptRecovery(fromError:optionIndex:)</code>；没有恢复选项的只有一个「好」。</li></ul>
+</div>
+</details>
+<details>
+<summary>任务的生命周期</summary>
+<div class="details-body">
+<p><code>OnScreenTask</code> 只弱引用宿主，由宿主的观察令牌持有。运行中的 <code>Task</code> 强引用宿主，做完或取消后放开，所以动作里可以写 <code>[unowned self]</code>。取消是协作式的：动作不理会取消的，会与新开的并存一段时间，宿主也晚些释放；文档写明 <code>Task.sleep</code> 之后要查 <code>Task.isCancelled</code>。</p>
+<p>「在屏幕上」的判断：视图控制器先看 <code>isViewLoaded</code>，从不触发加载；然后是 <code>view.window?.isVisible == true &amp;&amp; !view.isHiddenOrHasHiddenAncestor</code>。</p>
+</div>
+</details>
+<details>
+<summary>键盘命令的分发</summary>
+<div class="details-body">
+<ul><li>第一次登记时装上监视器，之后一直留着。焦点视图上没有登记过命令时，只多查一次关联对象。</li><li>焦点视图：<code>event.window</code> 的第一响应者；它是字段编辑器时，取它的委托所在的文本框。<code>NSTextInputClient.hasMarkedText()</code> 为真就放过。</li><li><code>CommandInterpreter</code> 是一个不在响应链里的 <code>NSResponder</code>，覆写 <code>doCommand(by:)</code> 记下命令，覆写 <code>insertText(_:)</code> 丢掉文字。</li><li>已知限制：用户自定义的多段键绑定（先按一个前缀键）会被翻译两次；只影响登记了命令的视图。</li></ul>
+</div>
+</details>
+<details>
+<summary>文件拖放的视图</summary>
+<div class="details-body">
+<ul><li><code>FileDropView</code> 的 <code>hitTest(_:)</code> 返回 <code>nil</code>，不进辅助功能树，不画东西。加进视图时垫在所有子视图下面，<code>autoresizingMask</code> 跟着变大小。窗口版加进 <code>contentView.superview</code>。</li><li>加到 <code>arrangesAllSubviews</code> 为真的 <code>NSSplitView</code> 上会多出一栏，这时 <code>reportIssue</code>，不添加。</li><li>操作优先 <code>.copy</code>，其次 <code>.generic</code>、<code>.link</code>，从不用 <code>.move</code>，免得来源删掉原文件。</li><li><code>performDragOperation</code> 只核对，动作放在 <code>concludeDragOperation</code>，这样动作里弹出阻塞的窗口时，拖着的图标已经收走。</li><li>窗口的框架视图会随 <code>styleMask</code> 换掉（例如有标题栏变成没有），之后要重新登记；写进文档注释。</li></ul>
+</div>
+</details>
+</section>
+<section id="research"><h2>调研</h2>
+<details>
+<summary>现有机制、先例与小实验</summary>
+<div class="details-body">
+<ul><li><strong>现有机制</strong>：<ul><li><code>NSWindow.sheet</code>（<code>Sources/AppKitNavigation/Navigation/Sheet.swift</code>）能弹警告框，内容由闭包返回。<code>NSViewController</code> 只有 <code>present(…, style: .sheet)</code>，内容必须是视图控制器，挂不了警告框和面板。0005 删掉过 <code>NSViewController.sheet</code>，那个的内容是视图控制器，与 <code>present</code> 重复，而且不等视图出现；这里要的内容不同。</li><li><code>NSAlert(state:handler:)</code>（<code>Bindings/NSAlert.swift</code>）从 <code>AlertState</code> 建警告框，下游只有 PrivateSymbols 用；其余项目的模型里存的是自己的类型。</li><li><code>RunLoopWait</code>（<code>Internal/RunLoopWait.swift</code>）在主 run loop 每次要休息前检查一个条件，弹出层靠它等视图上屏。</li><li><code>observeRead(_:apply:)</code>（<code>Internal/ObservedRead.swift</code>）只订阅「读」的那一半，值变了再做动作。</li><li>视图「有焦点」的定义在 <code>Bindings/NSView.swift</code>：自己是第一响应者，或自己是正在编辑的文本框；焦点在子视图里不算。</li></ul></li><li><strong>AppKitPlus</strong>：有带闭包的警告框按钮 <code>NSAlertAction</code>，有视图用的 <code>NSDropInteraction</code>（靠替换类实现，窗口用不了）；没有按键命令，也没有随视图起停的任务。</li><li><strong>SwiftUI 的先例</strong>（macOS 27.2 SDK 的 <code>.swiftinterface</code>）：<ul><li><code>alert(error: Binding&lt;E?&gt;, actions:)</code>、<code>alert(_:item:actions:message:)</code>。</li><li><code>task(id:priority:_:)</code>、<code>onChange(of:initial:_:)</code>，动作有不带参数和收新旧两个值两种。</li><li><code>onCommand(_: Selector, perform:)</code>、<code>onDeleteCommand</code>、<code>onExitCommand</code>、<code>onMoveCommand</code>、<code>onSubmit</code>。</li><li><code>dropDestination(for:action:isTargeted:)</code>。</li></ul></li><li><strong>小实验</strong>（<code>/tmp/spikes/CommandsAndTasks</code>，一次性程序，没有分支；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论全部相同）：<ul><li><strong>小实验：不建子类能不能截到列表的按键</strong> —— 做法：<code>NSEvent</code> 的本地监视器先看一眼按键，再交给一个不在界面上的 <code>NSResponder</code> 用 <code>interpretKeyEvents(_:)</code> 翻译。结论：能，而且拿到的是编辑命令而不是键码：回车与小键盘 Enter 都是 <code>insertNewline:</code>，⌫ 是 <code>deleteBackward:</code>，⌦ 是 <code>deleteForward:</code>，Esc 是 <code>cancelOperation:</code>；⌥⌫、⌘⌫ 是别的命令，自动分开。监视器吞掉的回车不再触发窗口的默认按钮，放过的照旧触发。证据：<code>Keyboard</code> 1、2。</li><li><strong>小实验：文本框里行不行</strong> —— 结论：行，焦点在字段编辑器上，由它的 <code>currentEditor()</code> 认出文本框；吞掉的键不影响正在编辑的文字。输入法组字时回车也会翻译成 <code>insertNewline:</code>，所以有待定文字时必须放过。证据：<code>Keyboard</code> 3、4、6。</li><li><strong>小实验：哪些事件监视器看得到</strong> —— 结论：经 <code>NSApplication.sendEvent(_:)</code> 的都看得到，sheet 与 <code>runModal()</code> 里也一样；直接调用 <code>NSWindow.sendEvent(_:)</code> 或 <code>keyDown(with:)</code> 的看不到。证据：<code>Keyboard</code> 5、7，<code>Rest</code>。</li><li><strong>小实验：AppKit 什么时候说视图出现、消失</strong> —— 结论：<code>viewDidAppear</code> / <code>viewDidDisappear</code> 与「窗口的 <code>isVisible</code> 为真，而且视图和上级都没隐藏」完全一致；最小化、隐藏 App、隐藏上级视图都算消失，被别的窗口盖住、透明不算。SwiftUI 的 <code>task</code> 不同，只在视图移出层级时取消。证据：<code>Appearance</code> 20 步。</li><li><strong>小实验：警告框为什么挡住退出</strong> —— 结论：警告框的窗口默认 <code>preventsApplicationTerminationWhenModal</code> 为真，作为 sheet 弹着时 AppKit 根本不问 <code>applicationShouldTerminate</code>。设为假之后，AppKit 先以 <code>.abort</code> 收起警告框，再问 App。SwiftUI 的警告框弹着时本来就能退出。证据：<code>Alerts</code>，<code>asked 0</code> 对 <code>asked 1</code>。</li><li><strong>小实验：危险按钮会不会默认响应回车</strong> —— 结论：不会，<code>hasDestructiveAction</code> 的按钮在显示时被 AppKit 去掉回车键，不用另外处理。证据：<code>Rest</code>，<code>shown ["Delete []", …]</code>。</li><li><strong>小实验：带恢复选项的错误</strong> —— 结论：<code>NSAlert(error:)</code> 按恢复选项建按钮，但点了什么都不做，要自己调用 <code>recoveryAttempter</code>。证据：<code>Alerts</code>。</li><li><strong>小实验：两个文字不同的错误相不相等</strong> —— 结论：转成 <code>NSError</code> 后相等，只比域和代码。所以换了错误要连描述一起比。证据：<code>Shapes</code>。</li><li><strong>小实验：系统拖放时怎样找接收的视图</strong> —— 结论：自上而下找登记过类型的视图，不问 <code>hitTest(_:)</code>，只跳过隐藏的。所以一个不接点击的透明视图放在最底层就能接收，上面自己接收拖放的控件仍然优先。证据：<code>Drop</code>；<code>-[NSView _hitTest:dragTypes:]</code> 的反汇编一致。</li><li><strong>小实验：透明视图放在哪</strong> —— 结论：放进窗口的框架视图（<code>contentView.superview</code>）里，换掉内容控制器也还在，没有警告；放进堆栈视图、滚动视图、分栏控制器的视图都不影响原有内容；放进普通 <code>NSSplitView</code> 会多出一栏。证据：<code>Places</code>。</li><li><strong>小实验：真的拖一次文件</strong> —— 做法：程序拖出一个文件，用模拟的鼠标移到透明视图上松开。结论：进入、落下、结束三步都收到，读到了文件。证据：<code>Rest</code>，<code>real drag</code>。</li><li><strong>小实验：按键动作要不要返回「处理了没有」</strong> —— 结论：「返回 <code>Bool</code>」和「不返回」两个重载并存时，多行闭包编译不过，所以只留一个签名，条件另给参数。证据：<code>Shapes</code>。</li></ul></li></ul>
+</div>
+</details>
+</section>
+<section id="impact"><h2>影响</h2>
+<h3>源码兼容性（source compatibility）</h3>
+<p>纯新增，现有调用点不用改。</p>
+<p>行为变化一处：用 <code>NSAlert(state:handler:)</code> 建的警告框作为 sheet 弹着时，⌘Q 现在会先收起它再退出；以前没有反应。</p>
+<h3>下游影响</h3>
+<ul><li>本仓库：<code>AppKitNavigation</code>、它的测试和 macOS 示例。</li><li>下游 App 改用新接口等 fork 发版后逐个项目做。</li></ul>
+<h3>文档与示例</h3>
+<p>发版说明要写：由状态弹警告框与错误；视图控制器能挂警告框和面板；<code>task</code>、<code>onChange</code>、<code>onCommand</code>、<code>fileDropDestination</code>；<code>AlertState</code> 的警告框不再挡住退出。</p>
+</section>
+<section id="steps"><h2>落地步骤</h2>
+<details>
+<summary>1. 警告框</summary>
+<div class="details-body">
+<ul><li>标题、说明、样式照参数；没加按钮时有系统的「好」。</li><li>点按钮执行它的动作一次，再写回状态；取消键响应 Esc，危险键不响应回车。</li><li><code>alert(_:)</code> 在状态有值时弹出，按钮的动作交给闭包，关掉后写回 <code>nil</code>，<code>onDismiss</code> 恰好一次。</li><li><code>alert(error:)</code> 显示错误的描述；显示着时换成描述不同的错误，换一个警告框；相同的错误不重弹。</li><li>错误带恢复选项时，点哪个就执行哪个。</li><li>弹着时请求退出，警告框先收起、状态写回，App 被问到；App 自己建的警告框照旧。</li><li>视图控制器在 <code>viewDidLoad</code> 里挂的 sheet、警告框、面板，等视图上屏再弹；五种形状都能用；控制器释放时收起。</li></ul>
+</div>
+</details>
+<details>
+<summary>2. 值变了才做一次</summary>
+<div class="details-body">
+<ul><li>值变了调用一次，收到旧值和新值；状态变了而值相等时不调用。</li><li>默认第一次不调用；<code>initial: true</code> 时马上调用，新旧值相同。</li><li>动作里读到的状态变了，不会再次调用。</li><li>对象释放、token 取消后不再调用；动作里再改同一个值，会带着新的旧值再调用一次。</li></ul>
+</div>
+</details>
+<details>
+<summary>3. 随界面起停的任务</summary>
+<div class="details-body">
+<ul><li>视图上屏才开始；已经在屏幕上的马上开始。不触发视图加载。</li><li>移出窗口、窗口关闭或收起、视图或上级隐藏时取消；回来重新开始。最小化也一样。</li><li>同一轮里移走又放回，任务不中断。</li><li><code>id</code> 变了取消旧的、开新的；<code>id</code> 相等不重开；离屏时变了，回来用新的。</li><li>动作运行期间宿主不释放，结束或取消后能释放；token 取消后任务取消、不再开始。</li></ul>
+</div>
+</details>
+<details>
+<summary>4. 键盘命令</summary>
+<div class="details-body">
+<ul><li>表格有焦点时，回车和 Enter 执行 <code>.submit</code>，⌫ 和 ⌦ 执行 <code>.delete</code>，窗口的默认按钮不再响应；⌥⌫、⌘⌫ 不算。</li><li><code>isEnabled</code> 为假、焦点在别处、没有登记的命令，按键照常走。</li><li>单元格在编辑时，⌫ 删文字，不执行表格的 <code>.delete</code>。</li><li>文本框在编辑时执行它自己的命令，文字与光标不变；输入法有待定文字时放过。</li><li>同一命令再登记换掉前一个；token 取消后恢复原样；视图能释放。</li><li>sheet 和模态窗口里同样有效。</li></ul>
+</div>
+</details>
+<details>
+<summary>5. 文件拖放</summary>
+<div class="details-body">
+<ul><li>有收得下的文件才接受，数字是收下的个数，动作只拿到收下的。</li><li><code>isTargeted</code> 进入时为真，离开、落下、取消时为假，各一次。</li><li>松手时已经不收了，就不执行动作。</li><li>窗口弹着 sheet 时不接受；里面自己接收拖放的控件优先；不挡点击。</li><li>窗口换了内容控制器仍然有效；再登记换掉前一个，移除后不再接受。</li><li>加到会多出一栏的分栏视图上，报出来，不添加。</li></ul>
+</div>
+</details>
+<details>
+<summary>6. 示例与文档</summary>
+<div class="details-body">
+<ul><li>示例能编译；新接口在 DocC 首页能找到，生成时没有新的警告。</li></ul>
+</div>
+</details>
+<details>
+<summary>7. 整体验证</summary>
+<div class="details-body">
+<ul><li>macOS 27 与 26.6 上跑全部 AppKit 测试（默认与 <code>AppKitPlus</code> 两种配置）；示例 App 编译；示例页渲染成图片检查</li></ul>
+</div>
+</details>
+</section>
+<section id="results"><h2>实测结果</h2>
+<p>实现后填写。</p>
+</section>
+<section id="follow-ups"><h2>后续项</h2>
+<ul><li><strong>下游 App 改用新接口</strong>：等 fork 发版后逐个项目做，先列清单。Machina 的几个窗口控制器最合适。</li></ul>
+</section>
+<section id="log"><h2>决策日志</h2>
+<details>
+<summary>10 条，最近一条：Accepted</summary>
+<div class="details-body">
+<div class="table-wrap">
+<table>
+<thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="numeric">2026-12-27</td><td>Created as Draft</td><td>用户要继续给 AppKitNavigation 加功能；计划内的后续项都在等发版，于是重新统计下游还在手写什么，排出四块</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>范围</td><td>用户选择四块放在一份提案里做</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>可选工序</td><td>用了做小实验，没用独立方案对比、带验收</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>重新加回 <code>NSViewController.sheet</code>，内容换成窗口、警告框、面板</td><td>0005 删掉的那个收视图控制器，与 <code>present</code> 重复；这个不重复，下游为它手写「等窗口再挂」</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>任务的起停照 AppKit 的出现、消失</td><td>否了照 SwiftUI「移出层级才取消」：下游手写的都是前者，最小化后继续轮询没有意义</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>按命令登记，不按键码</td><td>系统的键绑定已经把回车与 Enter、⌫ 与 ⌥⌫ 分好了，自己比键码容易漏</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>只有视图自己有焦点才算</td><td>否了「焦点在子视图里也算」：监视器先于视图收到按键，那样会抢走里面表格的方向键</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>命令的动作不返回「处理了没有」，条件另给 <code>isEnabled</code></td><td>两种返回类型的重载并存时，多行闭包编译不过</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>拖放用垫底的透明视图</td><td>否了替换类和接管窗口的委托：前者与 0012 冲突，后者会占用 App 的委托</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>Accepted</td><td>用户批准，开始实现；没用几步同时做、每步交给 subagent</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

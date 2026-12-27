@@ -57,6 +57,29 @@
       #expect(textView.selectedRange() == NSRange(location: 1, length: 1))
     }
 
+    /// The user sends what they typed, the model clears the text, and the user presses Command-Z.
+    @Test("an edit of a text that the binding has replaced can't be undone")
+    func replacedTextCannotBeUndone() async {
+      @UIBinding var comment = "one two three"
+      let window = NSWindow()
+      window.isReleasedWhenClosed = false
+      let textView = NSTextView()
+      textView.allowsUndo = true
+      window.contentView = textView
+      textView.bind(text: $comment)
+      let undoneCount = Recorded(0)
+      textView.undoManager?.registerUndo(withTarget: window) { _ in undoneCount.value += 1 }
+      textView.insertText(" typed", replacementRange: NSRange(location: 13, length: 0))
+      #expect(comment == "one two three typed")
+
+      comment = ""
+      await Task.yield()
+      #expect(textView.string == "")
+      textView.undoManager?.undo()
+      #expect(textView.string == "")
+      #expect(undoneCount.value == 1)
+    }
+
     @Test("unbinding a text view stops writing edits to the binding")
     func unbindingStopsWritingEdits() {
       @UIBinding var comment = "Original"

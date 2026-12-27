@@ -1,6 +1,6 @@
 # Draft - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-27
 - **最后更新**: 2026-12-27
@@ -12,7 +12,7 @@
 
 ## 摘要
 
-让四样界面内容直接跟着状态走：一块区域里显示哪个子页面；堆栈视图里有哪些行；只读文本视图里的文字；滚动视图停在末尾时，新内容来了继续停在末尾，用户滚走就不再跟。留下的行、正在编辑的文字、选中和滚动位置都不丢。都是新增，现有调用不用改。
+让四样界面内容直接跟着状态走：一块区域里显示哪个子页面；堆栈视图里有哪些行；只读文本视图里的文字；滚动视图停在末尾时，新内容来了继续停在末尾，用户滚走就不再跟。留下的行、正在编辑的文字、选中和滚动位置都不丢。都是新增，现有调用不用改；顺带修好双向文本绑定的一处崩溃：文字被模型换短之后按 ⌘Z。
 
 ## 动机
 
@@ -46,7 +46,7 @@
   - **小实验：行进出能不能带动画** —— 结论：能。在允许隐式动画的动画组里换行、再排一次版，其余的行滑到新位置，堆栈的高度跟着变。用 `animator().isHidden` 则是等时间到了直接跳过去。证据：`Moves` 1、3。
   - **小实验：改文本怎样不丢选中** —— 结论：`string =` 把选中挪到末尾；只改文本存储里不同的那一段，前后的选中都跟着走，滚动位置不动，也不发「文字变了」的通知。选中范围里面被改时会塌成一个点，要自己算回来。空的文本视图里直接往存储写字会丢字体，要带上 `typingAttributes`。证据：`Texts` 1–4。
   - **小实验：带属性的文本能不能与存储直接比** —— 结论：不能。旧排版引擎（TextKit 1）会给缺字的地方换字体，存进去就不相等了，要留一份上次给的。证据：`Texts` 5。
-  - **小实验：怎样分清用户在滚和内容变长** —— 结论：比尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：`Follow`（当场判断，自动行高时停不到底并误判）对 `FollowTables`（延后判断，48 步全对）。
+  - **小实验：怎样分清用户在滚和内容变长** —— 结论：看尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变过、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：`Follow`（当场判断，自动行高时停不到底并误判）对 `FollowTables`（延后判断，48 步全对）。
   - **小实验：日志一直在长，慢慢往上滚能不能脱开** —— 结论：只看尺寸不行，尺寸每次都变；触控板和滚动条的滚动另有通知，往上滚了就当场算离开。证据：`Race`，每次滚 3 点、同时加一行，40 次，表格与两种排版引擎都能脱开。
   - **小实验：旧排版引擎滚到末尾** —— 结论：没排完版就滚，内容高度会一行一行地涨，来回滚上千次；先让它排完版，一次到位。证据：`FollowSpeed`（2,514 次）对加上 `ensureLayout` 之后的 `Baseline`（40 行滚 40 次）。
   - **小实验：跟随的开销** —— 结论：50,000 行的文本里每次加一行，连同滚到末尾，新排版引擎 2.2 毫秒，旧的 8.2 毫秒，与直接调用 `scrollToEndOfDocument(_:)` 相当（2.3 与 8.2 毫秒）。证据：`Baseline`。
@@ -79,7 +79,7 @@
 `NSTextView.bind(text:)` 与 `bind(attributedText:)` 收闭包，单向：
 
 - 只替换不同的那一段，所以选中、滚动位置都在，往长文本末尾加几行也便宜。
-- 选中的范围落在被替换的那一段里时，裁到剩下的部分。
+- 选中的范围有一部分被替换时，裁到剩下的部分。
 - 要换成另一份文档、从头看起的，用 `onChange(of:)` 在换的时候滚回顶部。
 
 ### 停在末尾
@@ -111,14 +111,16 @@
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
 | `Sources/AppKitNavigation/Bindings/NSViewController.swift` · `NSViewController` | 新增 | `bind(content:in:)`、`unbindContent(in:)` | 按状态换子页面 | 1 |
-| `Sources/AppKitNavigation/Bindings/NSStackView.swift` · `NSStackView`、`StackItems` | 新增 | `bind(items:…)` 两个重载、`unbindItems()`；记住每个标识的视图与上次的元素 | 行跟着数据走 | 2 |
-| `Sources/AppKitNavigation/Bindings/NSTextView.swift` · `NSTextView` | 修改 | 加收闭包的 `bind(text:)`、`bind(attributedText:)` | 只读文本 | 3 |
+| `Sources/AppKitNavigation/Bindings/NSStackView.swift` · `NSStackView`、`StackItemsBinding`、`StackRun` | 新增 | `bind(items:…)` 两个重载、`unbindItems()`；一个记住每个标识的视图与上次的元素，一个管这些视图在堆栈里的位置 | 行跟着数据走 | 2 |
+| `Sources/AppKitNavigation/Bindings/NSTextView.swift` · `NSTextView` | 修改 | 加收闭包的 `bind(text:)`、`bind(attributedText:)`；双向的 `bind(text:)` 换掉文字后清掉旧的撤销记录 | 只读文本；修一处已有的崩溃 | 3 |
 | `Sources/AppKitNavigation/Internal/TextReplacement.swift` · `TextReplacement` | 新增 | 找出两份文本不同的那一段，算出选中范围的新位置 | 不丢选中，不重排整份文本 | 3 |
 | `Sources/AppKitNavigation/Bindings/NSScrollView.swift` · `NSScrollView` | 新增 | `bind(followsEnd:)`、`unbindFollowsEnd()` | 停在末尾 | 4 |
 | `Sources/AppKitNavigation/Internal/EndFollower.swift` · `EndFollower` | 新增 | 监听尺寸与位置，滚到末尾，判断是不是用户滚走的 | 同上 | 4 |
+| `Sources/AppKitNavigation/Internal/ObservedRead.swift` · `observeRead` | 修改 | 加一个 `willChange`，状态将要变时当场调用 | 新值到之前不去滚动 | 4 |
 | `Tests/AppKitNavigationTests/ContentBindingTests.swift` | 新增 | 换页、编辑、生命周期 | 覆盖步骤 1 | 1 |
 | `Tests/AppKitNavigationTests/StackItemsBindingTests.swift` | 新增 | 增删挪、更新、位置、同宽 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/ReadOnlyTextBindingTests.swift` | 新增 | 选中、滚动、字体、属性 | 覆盖步骤 3 | 3 |
+| `Tests/AppKitNavigationTests/TextViewBindingTests.swift` | 修改 | 换掉文字后按 ⌘Z 不崩溃 | 双向绑定的旧问题 | 3 |
 | `Tests/AppKitNavigationTests/FollowsEndTests.swift` | 新增 | 变长、缩放、滚走、滚回、动画 | 覆盖步骤 4 | 4 |
 | `Tests/AppKitNavigationTests/OffMainThreadCancellationTests.swift` | 修改 | 新的 token 在后台线程取消不崩溃 | 各绑定的共同保证 | 1–4 |
 | `Examples/CaseStudies/AppKit/AppKit+ContentViewController.swift` · `ContentViewController` | 新增 | 「Pages and rows」示例页 | 演示步骤 1、2 | 5 |
@@ -138,7 +140,8 @@ AppKitNavigation
 +     bind(content:in:) / unbindContent(in:)
 +   NSStackView.swift
 +     bind(items:after:stretches:content:update:) / unbindItems()
-+     StackItems                           the view and the last item of each identifier
++     StackItemsBinding                    the view and the last item of each identifier
++     StackRun                             where these views are in the stack
     NSTextView.swift
 +     bind(text: () -> String) / bind(attributedText: () -> NSAttributedString)
 +   NSScrollView.swift
@@ -146,7 +149,7 @@ AppKitNavigation
   Internal/
 +   TextReplacement.swift                  the part that differs, and where a selection ends up
 +   EndFollower.swift                      keeps a scroll view at its end
-    ObservedRead.swift                     observeRead, used by all but the last
+~   ObservedRead.swift                     observeRead, now tells when a change is on its way
 ```
 
 滚动视图动了，是谁动的：
@@ -161,11 +164,12 @@ clip view shows another place
 + -> not moved by EndFollower itself -> decide at the end of the turn
 
 at the end of the turn
-+   a size changed  -> content or window; followsEnd? scroll to the end again
-+   no size changed -> somebody scrolled; followsEnd = is the end in view
++   a size changed meanwhile  -> content or window; followsEnd? to the end again
++   no size changed           -> somebody scrolled; followsEnd = is the end in view
 
-live scroll (trackpad, scroller) away from the end
-+ -> followsEnd = false, at once, whatever changes size meanwhile
+live scroll (trackpad, wheel, scroller)
++ -> followsEnd = is the end in view, at once, whatever changes size meanwhile
++    bouncing back from beyond the end does not count
 ```
 
 ## 界面原型图
@@ -295,39 +299,47 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 
 ### 子页面
 
-- 令牌存在容器上，按容器替换；`unbindContent(in:)` 停止跟随，正在显示的页面留着。再绑定同一个容器时，先前那个绑定的页面由新绑定接手：不是同一个就移走。
+- 绑定存在视图控制器上，每个容器一个：闭包里多半用 `[unowned self]`，容器比视图控制器活得久时就不会再调用它。`unbindContent(in:)` 停止跟随，正在显示的页面留着。再绑定同一个容器时，先前那个绑定的页面由新绑定接手：不是同一个就移走。
 - 先 `view.removeFromSuperview()` 再 `removeFromParent()`，然后 `addChild`、加视图、激活四条约束。
 - 动画：`apply` 里有动画时，给容器图层加 `CATransition(.fade)`，时长与曲线取自 `NSAnimationContext.current`。
-- 分栏控制器、标签页控制器的子控制器由它们自己排布，在它们的视图上用时 `reportIssue`，不显示；给一个自己的容器就可以。
+- 分栏控制器、标签页控制器每加一个子控制器就多一栏或一页，所以在它们身上用时 `reportIssue`，不显示；用在它们的子控制器上就可以。
 
 ### 堆栈视图的行
 
-- `StackItems` 记三样：各标识的视图、上次的元素、排在前面的那个视图（弱引用）。每次更新拼出这一格（gravity area）里完整的视图列表，一次 `setViews(_:in:)`；列表没变就不调用。
+- `StackItemsBinding` 记住各标识的视图与上次的元素；`StackRun` 弱引用排在前面的那个视图，还记住排在这些行前面的有哪些视图，所以没有行的时候前面那个视图被移走，位置也不乱；每次更新拼出这一格（gravity area）里完整的视图列表，一次 `setViews(_:in:)`，列表没变就不调用。再绑定时位置沿用下去，除非另给了 `after:`。
 - 行放在前面那个视图所在的格子里；堆栈是空的就放进第一格，与 `addArrangedSubview(_:)` 相同。前面那个视图后来被移走，就从原来第一行的位置接着排。
 - 藏起来的行（`detachesHiddenViews`）仍然算在列表里，不会丢。
-- `stretches` 的约束在视图进了堆栈之后加，宽度减去 `edgeInsets`；边距变了，下次更新时跟上。
-- 动画：先把还没排的版排完，再在动画组里换行、排版；新的行从透明变为不透明。
+- `stretches` 的约束在视图进了堆栈之后加，宽度减去 `edgeInsets`；边距变了，下次更新时跟上。堆栈暂时移出视图层级的行不加约束，加了会崩溃，回来之后的下次更新再加。
+- 动画：在调用 `update` 之前先把还没排的版排完，再在动画组里换行、排版，这样 `update` 引起的高度变化也带动画；新的行从透明变为不透明。
 
 ### 只读文本
 
-- 纯文本与文本存储现在的内容比，所以可编辑的视图里用户改过的字，下次更新时会被换回来。带属性的文本与上次给的比；存储里的文字已经不同时，整份替换。
+- 纯文本与文本存储现在的内容比，所以可编辑的视图里用户改过的字，下次更新时会被换回来。带属性的文本与上次给的比；存储里的文字已经被别处改过时，改与存储比。
+- 文本存储把每一段的段落样式统一成段首字符的样式，所以段首被换掉之后，按新文本把这一段的样式重设一遍，不留下已经不在的字符的样式。
 - 找不同：从两头各数相同的 UTF-16 单元，不切开代理对。一百万个字符约几毫秒，相等时更快。
 - 替换后按改动前的范围算出选中的新位置，与 AppKit 自己挪的不同才设回去。
-- 空的文本视图带上 `typingAttributes`；其余交给存储，沿用前面文字的属性。
+- 新文字一律带上 `typingAttributes`：空的文本视图里没有别的属性可沿用；TextKit 1 给缺字的地方换过字体，沿用前一个字的属性就会连带用错字体。
+- 换掉文字之后，清掉用户先前输入留下的撤销记录：它们按位置记，文字变短后再撤销会抛异常。只清登记在这份文本存储名下的，App 自己的撤销不受影响。已有的双向绑定同样有这个崩溃，一起修。
+- TextKit 2 的文本视图，在用户用触控板往回滚、文字又一直在长之后，会有一瞬间把自己算成只有一屏高，滚动视图就退到顶上不再回来；没有绑定的文本视图也一样。所以改完文字马上排一次版，发现被挪到上面，就把从原来看得见的地方到末尾排完，再放回原处。只在真的跳了时才花这几毫秒。
 
 ### 停在末尾
 
-- 「在末尾」：文档的最后 2 点以内看得见。放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。
-- 滚到末尾：重复到高度不再变为止，最多几次，因为自动行高的表格滚过去才量出行高。TextKit 1 先排完版；读 `layoutManager` 之前先看 `textLayoutManager`，否则会把 TextKit 2 的视图降级。
-- 自己带动画滚动的途中不判断；这时用户用触控板滚走，照样算离开。
-- `documentView` 换掉时重新挂上监听。
-- 文档坐标不翻转时，末尾在最下面，也就是 `minY`。
+- 末尾在哪由 `constrainBoundsRect(_:)` 说了算，边距和翻转的坐标都算在内。离它 2 点以内算「在末尾」；放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。
+- 「尺寸变过」记成一个标记，不比较前后的值：表格带动画时，高度在同一轮里会来回变，可能恰好变回原值。边距变了也算。
+- 触控板、滚轮、滚动条的滚动另有通知，当场就能判断离开还是回来，不看尺寸，这样日志一直在长也分得清。内容全部看得见时，触控板下拉再弹回不算滚动。滚过头之后的回弹与「往回滚」方向相同，所以记住滚过头那一刻的末尾，回弹到那里为止都不算离开。
+- 滚到末尾每轮一次，不强制表格马上排版：行高后来才量出来的，尺寸会再变一次，到时再滚；强制排版反而让动画途中来回跳。TextKit 1 先排完版；读 `layoutManager` 之前先看 `textLayoutManager`，否则会把 TextKit 2 的视图降级。
+- 同一个值又送来一次时（它是某个更大的状态的一部分），补看一次这期间有没有人滚过，不当作已经处理。
+- 状态一改就先记下「有新值在路上」（`observeRead` 的 `willChange`），新值到之前不滚。这样同一处改动里先加一行、再设成假、再用代码滚到别处，不会被拉回末尾。
+- 自己带动画滚动的途中不判断，动画结束时再对一次；途中设成假就停在当下。
+- 已知限制：按 Page Up 或用代码滚动的同一轮里内容恰好也变长，会当成内容变长，拉回末尾。
 
 ## 影响
 
 ### 源码兼容性（source compatibility）
 
 纯新增，现有调用点不用改。`NSTextView.bind(text:)` 多了收闭包的重载，参数类型不同，不会混淆。
+
+行为变化一处：双向的 `NSTextView.bind(text:)` 在模型换掉文字之后，用户先前输入的撤销记录会清掉；以前留着，按 ⌘Z 可能崩溃。
 
 ### 下游影响
 
@@ -349,33 +361,38 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
      - 新页面自己读到的状态变了，不会让外面再算一遍。
      - 两个容器各显示各的；同一个容器再绑定，换掉前一个；取消后页面留着、不再跟随；控制器能释放。
      - 带动画时容器有渐变，不带动画时没有。
-     - 用在分栏控制器自己的视图上，报出来，不显示。
+     - 用在分栏控制器或标签页控制器上，报出来，不显示。
 2. **堆栈视图的行** —— `NSStackView.swift` 与测试
    - 行为：
      - 行的顺序与元素一致；增、删、挪之后，留下的还是原来的视图。
      - 正在编辑的行，别的行增删、它自己挪位置，都不打断。
      - 元素变了：有 `update` 时更新原视图，只更新那一个；没有时只重造那一行。
      - `update` 在造好之后调用一次。
-     - 默认排在已有视图后面；`after:` 排在指定的视图后面；之后加进来的视图不会混到行中间。
+     - 默认排在已有视图后面；`after:` 排在指定的视图后面；之后加进来的视图不会混到行中间；没有行时前面那个视图被移走，位置也不乱。
      - `stretches` 时与堆栈同宽，减去边距；横向时同高。
      - 藏起来的行、自定义间距都保留；标识重复时报出来，只留第一个。
      - 造视图时读到的状态不算订阅；再绑定换掉前一批行；取消后行留着；视图能释放。
-     - 带动画时，其余的行从旧位置滑过去。
+     - 带动画时，其余的行从旧位置滑过去，`update` 改了高度也一样；新的行就在自己的位置上淡入。
 3. **只读文本** —— `NSTextView.swift`、`TextReplacement.swift` 与测试
    - 行为：
-     - 文字跟随状态；追加、改开头、改中间时，选中的文字和滚动位置不变。
-     - 选中的部分被改时，裁到剩下的。
+     - 文字跟随状态；追加、改开头、改中间时，选中的文字和滚动位置不变；文本视图排版时一瞬间缩成一屏高也不变。
+     - 选中的范围有一部分被改时，裁到剩下的；整个圈住被改的那一段时，换进来的也算。
      - 空视图里的第一份文字用视图的字体与颜色，清空再填也一样。
      - 不拆开表情符号；两份文本没有共同之处时整份替换。
-     - 带属性的文本：只变了属性也会更新，相同就不动。
+     - 带属性的文本：只变了属性也会更新，相同就不动；段首被换掉后，段落样式照新文本；存储里的文字被用户改过，下次更新照样换对。
+     - 新文字的字体不受前面汉字、表情被换掉的字体影响。
+     - 用户改过字、文字又被换掉之后按 ⌘Z，不崩溃，也不影响别的撤销；双向的绑定也一样。
      - 不发文字变化的通知，不能撤销；`unbindText()` 停止跟随；与双向的绑定互相替换。
 4. **停在末尾** —— `NSScrollView.swift`、`EndFollower.swift` 与测试
    - 行为：
      - 为真时，表格加行、文本加字、窗口缩放之后都在末尾；自动行高的表格、两种排版引擎都一样。
      - 滚走写回假，之后内容变长不动；滚回末尾写回真。
-     - 内容一直变长的同时慢慢往回滚，能停下。
+     - 内容一直变长的同时慢慢往回滚，能停下；滚回末尾，能接着跟。
      - 从模型设成真就滚到末尾；带动画时途中不写回假。
-     - 内容比可见区域短时一直为真；有内容边距时末尾不被挡住。
+     - 内容比可见区域短时一直为真，触控板下拉再弹回也不变；有内容边距时末尾不被挡住。
+     - 只横向滚动不算；边距后来变了也跟上；滚过头回弹时来了新内容，不算离开。
+     - 加内容的同时设成假，不会写回真，也不会被拉回末尾；动画途中设成假、解除绑定或重新绑定，都停下原来的动画。
+     - 状态所在的结构体里别的字段变了，同时用代码滚走，照样写回假；远跳到还没量过高度的地方也一样。
      - 换了文档视图仍然有效；取消后不再滚动；视图能释放。
 5. **示例与文档** —— 两个示例页、DocC 首页、skill
    - 行为：示例能编译；新接口在 DocC 首页能找到，生成时没有新的警告。
@@ -383,7 +400,23 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 
 ## 实测结果
 
-实现后填写。
+最终库代码：
+
+| 环境 | 配置 | XCTest | Swift Testing |
+|---|---|---|---|
+| macOS 27.2.1（MacBook，`swift test`） | 默认 | 369 条全过 | 165 条全过 |
+| 同上 | `AppKitPlus` | 408 条全过 | 170 条全过 |
+| macOS 26.6.2（虚拟机，跑本机编好的测试包） | 默认 | 369 条全过 | 165 条全过 |
+| 同上 | `AppKitPlus` 0.31.0，只跑它专有的 | 39 条全过 | 5 条全过 |
+
+- Swift Testing 里各有 2 条原本就登记着的已知问题，不算失败。最后一行跑在第 3 轮审查的修复之前，那次只改了 `EndFollower` 与 `NSTextView`，不涉及 `AppKitPlus`。
+- macOS 26 上有一次 `ClosedWindowLifetimeTests` 等窗口关闭超时；分支与 `main` 各重跑 3 遍、分支再完整跑一遍都通过，判断是虚拟机当时太忙。
+- 示例 App（`CaseStudies`，macOS）在 MacBook 上用 `xcodebuild` 正式编译通过，新代码没有警告。
+- 文档用 `docc convert` 转换：警告与 `main` 逐条相同。
+- **真触控板、滚动条与按键**（用系统注入的真事件，macOS 26 与 27）：内容一直变长时每次往回滚 3 点，能停下；滚到末尾接着跟；连续四次滚过头回弹、每 25 毫秒来一行，一直在跟；拖着滚动条往上，停下。文本视图往回滚之后再来新行，位置不动，看见的还是原来那几行。
+- 两个示例页用不显示窗口的小程序渲染成图片看过，内容正确。
+- 与预期不符的发现：TextKit 2 的文本视图会自己跳到顶上，没有绑定的也一样；这条的单元测试用一个故意缩高的子类模拟，真实情形只有上面的端到端检查作证。
+- 没做的验证：macOS 14、15 没有环境，没测；macOS 27 上文本视图的 Home、End 键没有送到窗口，只在 macOS 26 上看过。
 
 ## 后续项
 
@@ -400,3 +433,9 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 | 2026-12-27 | 「是不是用户滚走的」等这一轮忙完再判断 | 否了收到通知当场判断：自动行高的表格会停不到底，还会误判 |
 | 2026-12-27 | 换页只收一个闭包 | 否了「值 + 造页面」两个闭包：9 处下游都把页面存着重复用，一个闭包就够 |
 | 2026-12-27 | Accepted | 用户批准，开始实现；没用几步同时做、每步交给 subagent |
+| 2026-12-27 | 尺寸有没有变过用标记，不比较前后的值 | macOS 26 上，带动画的自动行高表格高度来回变，恰好变回原值时被误判成用户滚走 |
+| 2026-12-27 | 双向的 `bind(text:)` 也清掉旧的撤销记录 | 审查只读绑定时发现同类的旧崩溃：用户打了字，模型把文字换短，再按 ⌘Z 就抛异常 |
+| 2026-12-27 | 文本被 TextKit 2 挪到顶上时，由库放回去 | 问题出在 AppKit，但「往回滚着看日志，新行一来就跳到顶」正是这次要做好的场景；否了写进文档让 App 改用 TextKit 1 |
+| 2026-12-27 | 滚到末尾后不强制表格排版 | 带动画时会来回跳；等尺寸再变时补滚一次，结果相同 |
+| 2026-12-27 | 选中的范围把被替换的那一段整个圈住时，换进来的文字也算选中 | 只裁掉圈住一半的部分；在选中范围两端之外加的文字不算 |
+| 2026-12-27 | 实现完成，待用户看过后收尾 | 不另写使用指南或实现说明：用法在文档注释、DocC 首页与两个示例页里；没有新术语 |

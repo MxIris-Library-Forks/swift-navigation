@@ -205,6 +205,18 @@ extension NSView {
     }
 }
 
+extension NSWindow {
+    /// The view in this window that has focus, in the sense of ``AppKit/NSView/bind(focus:equals:)``.
+    var appKitNavigationFocusedView: NSView? {
+        // NB: The field editor is the delegate's to speak for: a text field, or another control that
+        //     edits text the same way.
+        if let fieldEditor = firstResponder as? NSText, fieldEditor.isFieldEditor {
+            return fieldEditor.delegate as? NSView
+        }
+        return firstResponder as? NSView
+    }
+}
+
 /// Reports when a view gains or loses focus, and when it gets into a window, until invalidated.
 @MainActor
 private final class FocusObserver {

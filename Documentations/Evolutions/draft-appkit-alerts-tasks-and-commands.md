@@ -105,7 +105,7 @@
 
 ### 文件拖放
 
-`NSView.fileDropDestination(where:isTargeted:action:)`，`NSWindow` 上也有：
+`NSView.fileDropDestination(where:action:isTargeted:)`，`NSWindow` 上也有：
 
 - `where:` 逐个判断收不收；一个都不收就不接受拖放，光标上的数字是收下的个数，动作只拿到收下的。
 - `isTargeted` 在能落下的拖放进入和离开时各调用一次，用来画高亮。
@@ -138,11 +138,12 @@
 | `Sources/AppKitNavigation/Bindings/OnChange.swift` · `NSObject` | 新增 | `onChange(of:initial:_:)` 两个重载 | 值变了才做一次 | 2 |
 | `Sources/AppKitNavigation/Bindings/ViewTask.swift` · `NSView`、`NSViewController` | 新增 | `task(priority:_:)`、`task(id:priority:_:)` | 随界面起停的任务 | 3 |
 | `Sources/AppKitNavigation/Internal/OnScreenTask.swift` · `OnScreenTask` | 新增 | 等上屏、开任务、等离屏、取消；`id` 变了重开 | 视图与控制器共用 | 3 |
+| `Sources/AppKitNavigation/Internal/HeldTokens.swift` · `NSObject` | 新增 | 对象替数量不限的令牌留引用，已取消的顺手清掉 | `onChange` 与 `task` 没有「一个属性一个绑定」的位置可放 | 2、3 |
 | `Sources/AppKitNavigation/Internal/RunLoopWait.swift` · `NSView`、`NSViewController` | 修改 | 加「与 AppKit 的出现、消失一致」的判断 | 现有的判断不看隐藏 | 3 |
 | `Sources/AppKitNavigation/Bindings/NSViewCommands.swift` · `NSView`、`AppKitCommand` | 新增 | `onCommand(_:isEnabled:perform:)` 与命令类型 | 键盘命令 | 4 |
 | `Sources/AppKitNavigation/Internal/CommandMonitor.swift` · `CommandMonitor`、`CommandInterpreter` | 新增 | 全 App 一个本地监视器：找到有焦点的视图，翻译按键，调用登记的动作 | 不建子类、不替换系统方法 | 4 |
-| `Sources/AppKitNavigation/Bindings/NSView.swift` · `NSView` | 修改 | 有焦点的判断从文件私有改成模块内可用 | 键盘命令用同一个定义 | 4 |
-| `Sources/AppKitNavigation/Bindings/FileDropDestination.swift` · `NSView`、`NSWindow` | 新增 | `fileDropDestination(where:isTargeted:action:)`、`removeFileDropDestination()` | 文件拖放 | 5 |
+| `Sources/AppKitNavigation/Bindings/NSView.swift` · `NSWindow` | 修改 | 加「窗口里哪个视图有焦点」，与焦点绑定同一个定义 | 键盘命令要从窗口找到视图 | 4 |
+| `Sources/AppKitNavigation/Bindings/FileDropDestination.swift` · `NSView`、`NSWindow` | 新增 | `fileDropDestination(where:action:isTargeted:)`、`removeFileDropDestination()` | 文件拖放 | 5 |
 | `Sources/AppKitNavigation/Internal/FileDropView.swift` · `FileDropView : NSView` | 新增 | 垫在最底层的透明视图，实现 `NSDraggingDestination` | 同上 | 5 |
 | `Tests/AppKitNavigationTests/AlertPresentationTests.swift` | 新增 | 警告框的构造、按钮、由状态弹出、错误、退出 | 覆盖步骤 1 | 1 |
 | `Tests/AppKitNavigationTests/SheetPresentationTests.swift`、`PresentationOverloadTests.swift` | 修改 | 视图控制器的 `sheet`；五种形状都能编过 | 覆盖步骤 1 | 1 |
@@ -183,8 +184,9 @@ AppKitNavigation
 +     NSView.onCommand(_:isEnabled:perform:)
 +     AppKitCommand                        .submit .delete .cancel .moveUp ...
 +   FileDropDestination.swift
-+     NSView, NSWindow . fileDropDestination(where:isTargeted:action:)
++     NSView, NSWindow . fileDropDestination(where:action:isTargeted:)
   Internal/
++   HeldTokens.swift                       tokens of onChange and task
 +   OnScreenTask.swift                     uses RunLoopWait, observeRead
 +   CommandMonitor.swift                   CommandMonitor, CommandInterpreter
 +   FileDropView.swift                     FileDropView : NSView
@@ -408,8 +410,8 @@ extension NSView {
   @discardableResult
   public func fileDropDestination(
     where isIncluded: @escaping (_ url: URL) -> Bool = { _ in true },
-    isTargeted: @escaping (_ isTargeted: Bool) -> Void = { _ in },
-    action: @escaping (_ urls: [URL]) -> Void
+    action: @escaping (_ urls: [URL]) -> Void,
+    isTargeted: @escaping (_ isTargeted: Bool) -> Void = { _ in }
   ) -> ObserveToken
 
   public func removeFileDropDestination()
@@ -438,13 +440,10 @@ tableView.onCommand(.submit, isEnabled: { [unowned self] in viewModel.hasSelecti
 }
 tableView.onCommand(.delete) { [unowned self] in viewModel.removeSelection() }
 
-contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [unowned self] _ in
-} action: { [unowned self] urls in
+contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [unowned self] urls in
   open(urls)
 }
 ```
-
-最后一处两个闭包都写出来是为了展示形状；不需要高亮时写 `fileDropDestination(where:action:)` 就行。
 
 ### 警告框与错误
 
@@ -464,6 +463,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 
 - 第一次登记时装上监视器，之后一直留着。焦点视图上没有登记过命令时，只多查一次关联对象。
 - 焦点视图：`event.window` 的第一响应者；它是字段编辑器时，取它的委托所在的文本框。`NSTextInputClient.hasMarkedText()` 为真就放过。
+- 系统调用各个本地监视器的先后没有保证，App 自己也装了监视器时，谁先看到按键不一定。
 - `CommandInterpreter` 是一个不在响应链里的 `NSResponder`，覆写 `doCommand(by:)` 记下命令，覆写 `insertText(_:)` 丢掉文字。
 - 已知限制：用户自定义的多段键绑定（先按一个前缀键）会被翻译两次；只影响登记了命令的视图。
 
@@ -472,6 +472,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 - `FileDropView` 的 `hitTest(_:)` 返回 `nil`，不进辅助功能树，不画东西。加进视图时垫在所有子视图下面，`autoresizingMask` 跟着变大小。窗口版加进 `contentView.superview`。
 - 加到 `arrangesAllSubviews` 为真的 `NSSplitView` 上会多出一栏，这时 `reportIssue`，不添加。
 - 操作优先 `.copy`，其次 `.generic`、`.link`，从不用 `.move`，免得来源删掉原文件。
+- 动作在前、`isTargeted` 在后，与 SwiftUI 的 `dropDestination` 相同；反过来时，不写 `where:` 的调用会把第一个尾随闭包当成过滤条件。
 - `performDragOperation` 只核对，动作放在 `concludeDragOperation`，这样动作里弹出阻塞的窗口时，拖着的图标已经收走。
 - 窗口的框架视图会随 `styleMask` 换掉（例如有标题栏变成没有），之后要重新登记；写进文档注释。
 
@@ -559,3 +560,4 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 | 2026-12-27 | 拖放用垫底的透明视图 | 否了替换类和接管窗口的委托：前者与 0012 冲突，后者会占用 App 的委托 |
 | 2026-12-27 | Accepted | 用户批准，开始实现；没用几步同时做、每步交给 subagent |
 | 2026-12-27 | `alert(_:action:)` 拆出一个给 `AlertState<Never>` 的 | `action` 有默认值时，尾随闭包会被当成 `onDismiss` |
+| 2026-12-27 | `fileDropDestination` 的动作放在 `isTargeted` 前面 | 与 SwiftUI 相同，尾随闭包也不会配错 |

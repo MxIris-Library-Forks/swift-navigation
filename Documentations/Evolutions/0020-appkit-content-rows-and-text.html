@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</title>
+<title>0020 - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</h1>
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0020</span></p>
+  <h1><span class="proposal-number">0020</span> 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-appkit-content-rows-and-text.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0020-appkit-content-rows-and-text.md</code></dd></div>
   </dl>
 </header>
 
@@ -502,7 +502,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 </section>
 <section id="log"><h2>决策日志</h2>
 <details>
-<summary>13 条，最近一条：实现完成，待用户看过后收尾</summary>
+<summary>14 条，最近一条：Implemented</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -521,6 +521,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
 <tr><td class="numeric">2026-12-27</td><td>滚到末尾后不强制表格排版</td><td>带动画时会来回跳；等尺寸再变时补滚一次，结果相同</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>选中的范围把被替换的那一段整个圈住时，换进来的文字也算选中</td><td>只裁掉圈住一半的部分；在选中范围两端之外加的文字不算</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>实现完成，待用户看过后收尾</td><td>不另写使用指南或实现说明：用法在文档注释、DocC 首页与两个示例页里；没有新术语</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>Implemented</td><td>用户看过后验收，合进 <code>main</code> 并推送，取号 0020</td></tr>
 </tbody>
 </table>
 </div>

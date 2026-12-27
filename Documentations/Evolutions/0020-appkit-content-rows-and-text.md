@@ -1,13 +1,13 @@
-# Draft - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚
+# 0020 - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-27
 - **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: [0018](0018-appkit-list-and-menu-contents.md)（列表内容跟着模型走；这里沿用它的 `observeRead`、标识与相等的约定，以及带不带动画的判断）；[0009](0009-appkit-more-control-bindings.md)（`NSTextView` 的双向绑定，只读的绑定与它共用 `unbindText()`）；[0016](0016-appkit-list-and-focus-bindings.md)（它的非目标「滚动位置」仍然不做，这里只管「是不是停在末尾」）；[0019](0019-appkit-alerts-tasks-and-commands.md)（本提案排在它之后）
-- **实现分支 / PR**: `appkit-content-rows-and-text`
-- **配套文档**: 待定
+- **实现分支 / PR**: `appkit-content-rows-and-text`，已合进 `main`
+- **配套文档**: 无（用法写在各方法的文档注释、DocC 首页与两个示例页）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -439,3 +439,4 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 | 2026-12-27 | 滚到末尾后不强制表格排版 | 带动画时会来回跳；等尺寸再变时补滚一次，结果相同 |
 | 2026-12-27 | 选中的范围把被替换的那一段整个圈住时，换进来的文字也算选中 | 只裁掉圈住一半的部分；在选中范围两端之外加的文字不算 |
 | 2026-12-27 | 实现完成，待用户看过后收尾 | 不另写使用指南或实现说明：用法在文档注释、DocC 首页与两个示例页里；没有新术语 |
+| 2026-12-27 | Implemented | 用户看过后验收，合进 `main` 并推送，取号 0020 |

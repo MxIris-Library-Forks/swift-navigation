@@ -25,4 +25,4 @@
 | 0017 | [由状态打开和关闭独立窗口](0017-appkit-standalone-windows.md) | Implemented |
 | 0018 | [列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板](0018-appkit-list-and-menu-contents.md) | Implemented |
 | 0019 | [由状态弹警告框，随界面起停的任务，键盘命令与文件拖放](0019-appkit-alerts-tasks-and-commands.md) | Implemented |
-| draft | [子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚](draft-appkit-content-rows-and-text.md) | In Progress |
+| 0020 | [子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚](0020-appkit-content-rows-and-text.md) | Implemented |

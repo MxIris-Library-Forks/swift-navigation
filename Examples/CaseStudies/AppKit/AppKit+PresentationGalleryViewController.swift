@@ -5,7 +5,8 @@ import AppKitNavigation
 class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCaseStudy {
   let caseStudyTitle = "Presentation styles"
   let readMe = """
-  This case study shows every way AppKitNavigation presents content from state. A window, an \
+  This case study shows every way AppKitNavigation presents content from state. A view controller \
+  attaches an alert that describes an item, alert state or an error to its window. A window, an \
   alert or a save panel runs modally, or is attached to a window as a sheet; a window can also be \
   shown in a modal session, which takes the app's input without blocking. A view or a toolbar \
   item shows a popover, and a view controller presents another one as a sheet, in a modal window \
@@ -22,6 +23,9 @@ class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCa
   override func viewDidLoad() {
     super.viewDidLoad()
 
+    let itemAlertState = PresentationStateView()
+    let stateAlertState = PresentationStateView()
+    let errorAlertState = PresentationStateView()
     let modalWindowState = PresentationStateView()
     let modalAlertState = PresentationStateView()
     let modalSessionState = PresentationStateView()
@@ -44,6 +48,35 @@ class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCa
 
     addForm(
       [
+        FormSection(
+          "Alerts",
+          footer: "They do not keep you from quitting. Press Command-Q while one is shown.",
+          rows: [
+            FormRow(
+              "From an item",
+              accessories: [
+                itemAlertState,
+                makeButton("Show") { [weak self] in
+                  self?.model.deletion = Model.Deletion(fileName: "Budget")
+                },
+              ]
+            ),
+            FormRow(
+              "From an AlertState",
+              accessories: [
+                stateAlertState,
+                makeButton("Show") { [weak self] in self?.model.alert = .discardChanges },
+              ]
+            ),
+            FormRow(
+              "From an error",
+              accessories: [
+                errorAlertState,
+                makeButton("Show") { [weak self] in self?.model.error = CocoaError(.fileNoSuchFile) },
+              ]
+            ),
+          ]
+        ),
         FormSection(
           "Windows, alerts and panels",
           rows: [
@@ -136,6 +169,9 @@ class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCa
     )
 
     observe { [unowned self] in
+      itemAlertState.update(isPresented: model.deletion != nil)
+      stateAlertState.update(isPresented: model.alert != nil)
+      errorAlertState.update(isPresented: model.error != nil)
       modalWindowState.update(isPresented: model.isModalWindowPresented)
       modalAlertState.update(isPresented: model.modalAlert != nil)
       modalSessionState.update(isPresented: model.isModalSessionPresented)
@@ -149,6 +185,25 @@ class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCa
       viewControllerPopoverState.update(isPresented: model.isViewControllerPopoverPresented)
       logLabel.stringValue = model.log.isEmpty ? "Nothing dismissed yet." : model.log.joined(separator: "\n")
     }
+
+    // MARK: Alerts
+
+    sheet(item: $model.deletion, onDismiss: { [weak self] in
+      self?.model.record("Alert from an item")
+    }) { [unowned self] deletion in
+      NSAlert(title: "Delete “\(deletion.fileName)”?", message: "It can't be recovered.") { alert in
+        alert.addButton("Delete", role: .destructive) { self.model.record("Deleted") }
+        alert.addButton("Cancel", role: .cancel)
+      }
+    }
+
+    alert($model.alert, onDismiss: { [weak self] in
+      self?.model.record("Alert from alert state")
+    }) { [unowned self] action in
+      model.record("Alert action: \(action.map { "\($0)" } ?? "cancel")")
+    }
+
+    alert(error: $model.error) { [unowned self] in model.record("Alert from an error") }
 
     // MARK: Modals
 
@@ -303,6 +358,14 @@ class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCa
 
   @Observable
   class Model {
+    struct Deletion: Identifiable {
+      let fileName: String
+      var id: String { fileName }
+    }
+
+    var deletion: Deletion?
+    var alert: AlertState<AlertAction>?
+    var error: (any Error)?
     var isModalWindowPresented = false
     var modalAlert: AlertState<AlertAction>?
     var isModalSessionPresented = false

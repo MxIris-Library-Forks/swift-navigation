@@ -1,6 +1,6 @@
 # Draft - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-27
 - **最后更新**: 2026-12-27
@@ -111,7 +111,7 @@
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
 | `Sources/AppKitNavigation/Bindings/NSViewController.swift` · `NSViewController` | 新增 | `bind(content:in:)`、`unbindContent(in:)` | 按状态换子页面 | 1 |
-| `Sources/AppKitNavigation/Bindings/NSStackView.swift` · `NSStackView`、`StackItems` | 新增 | `bind(items:…)` 两个重载、`unbindItems()`；记住每个标识的视图与上次的元素 | 行跟着数据走 | 2 |
+| `Sources/AppKitNavigation/Bindings/NSStackView.swift` · `NSStackView`、`StackItemsBinding`、`StackRun` | 新增 | `bind(items:…)` 两个重载、`unbindItems()`；一个记住每个标识的视图与上次的元素，一个管这些视图在堆栈里的位置 | 行跟着数据走 | 2 |
 | `Sources/AppKitNavigation/Bindings/NSTextView.swift` · `NSTextView` | 修改 | 加收闭包的 `bind(text:)`、`bind(attributedText:)` | 只读文本 | 3 |
 | `Sources/AppKitNavigation/Internal/TextReplacement.swift` · `TextReplacement` | 新增 | 找出两份文本不同的那一段，算出选中范围的新位置 | 不丢选中，不重排整份文本 | 3 |
 | `Sources/AppKitNavigation/Bindings/NSScrollView.swift` · `NSScrollView` | 新增 | `bind(followsEnd:)`、`unbindFollowsEnd()` | 停在末尾 | 4 |
@@ -138,7 +138,8 @@ AppKitNavigation
 +     bind(content:in:) / unbindContent(in:)
 +   NSStackView.swift
 +     bind(items:after:stretches:content:update:) / unbindItems()
-+     StackItems                           the view and the last item of each identifier
++     StackItemsBinding                    the view and the last item of each identifier
++     StackRun                             where these views are in the stack
     NSTextView.swift
 +     bind(text: () -> String) / bind(attributedText: () -> NSAttributedString)
 +   NSScrollView.swift
@@ -298,11 +299,11 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 - 令牌存在容器上，按容器替换；`unbindContent(in:)` 停止跟随，正在显示的页面留着。再绑定同一个容器时，先前那个绑定的页面由新绑定接手：不是同一个就移走。
 - 先 `view.removeFromSuperview()` 再 `removeFromParent()`，然后 `addChild`、加视图、激活四条约束。
 - 动画：`apply` 里有动画时，给容器图层加 `CATransition(.fade)`，时长与曲线取自 `NSAnimationContext.current`。
-- 分栏控制器、标签页控制器的子控制器由它们自己排布，在它们的视图上用时 `reportIssue`，不显示；给一个自己的容器就可以。
+- 分栏控制器、标签页控制器每加一个子控制器就多一栏或一页，所以在它们身上用时 `reportIssue`，不显示；用在它们的子控制器上就可以。
 
 ### 堆栈视图的行
 
-- `StackItems` 记三样：各标识的视图、上次的元素、排在前面的那个视图（弱引用）。每次更新拼出这一格（gravity area）里完整的视图列表，一次 `setViews(_:in:)`；列表没变就不调用。
+- `StackItemsBinding` 记住各标识的视图与上次的元素；`StackRun` 弱引用排在前面的那个视图，每次更新拼出这一格（gravity area）里完整的视图列表，一次 `setViews(_:in:)`，列表没变就不调用。再绑定时位置沿用下去，除非另给了 `after:`。
 - 行放在前面那个视图所在的格子里；堆栈是空的就放进第一格，与 `addArrangedSubview(_:)` 相同。前面那个视图后来被移走，就从原来第一行的位置接着排。
 - 藏起来的行（`detachesHiddenViews`）仍然算在列表里，不会丢。
 - `stretches` 的约束在视图进了堆栈之后加，宽度减去 `edgeInsets`；边距变了，下次更新时跟上。
@@ -349,7 +350,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
      - 新页面自己读到的状态变了，不会让外面再算一遍。
      - 两个容器各显示各的；同一个容器再绑定，换掉前一个；取消后页面留着、不再跟随；控制器能释放。
      - 带动画时容器有渐变，不带动画时没有。
-     - 用在分栏控制器自己的视图上，报出来，不显示。
+     - 用在分栏控制器或标签页控制器上，报出来，不显示。
 2. **堆栈视图的行** —— `NSStackView.swift` 与测试
    - 行为：
      - 行的顺序与元素一致；增、删、挪之后，留下的还是原来的视图。

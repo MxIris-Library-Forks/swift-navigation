@@ -53,7 +53,9 @@
     /// Cancels the action and starts it again, unless it is waiting for the host to be on screen.
     func restart() {
       guard stopChecking != nil, wasOnScreen else { return }
-      run()
+      // NB: The host may have left since the last turn, together with the change this is for.
+      check()
+      if wasOnScreen { run() }
     }
 
     private func check() {

@@ -135,7 +135,7 @@
 |---|---|---|---|---|
 | `Sources/AppKitNavigation/Bindings/NSAlert.swift` · `NSAlert` | 修改 | `init(title:message:style:configure:)`、`addButton(_:role:action:)`；`init(state:handler:)` 建的不挡退出；带恢复选项的错误执行选中的恢复 | 一行建好警告框 | 1 |
 | `Sources/AppKitNavigation/Navigation/Sheet.swift` · `NSViewController`、`SheetStyle` | 修改 | `NSViewController.sheet` 五个重载；`SheetStyle` 从「哪个窗口」改成「宿主现在的窗口、准备好没有」 | 视图控制器挂警告框与面板 | 1 |
-| `Sources/SwiftNavigation/Observe.swift` · `ObserveToken` | 修改 | `cancel()` 在放开锁之后才调用 `onCancel` | 取消时会回调 App 的代码，那里再看这个令牌就会卡死 | 3、5 |
+| `Sources/SwiftNavigation/Observe.swift` · `ObserveToken` | 修改 | `cancel()` 在放开锁之后才调用 `onCancel` | 取消时会回调 App 的代码，那里再看这个令牌就会卡死 | 5 |
 | `Sources/AppKitNavigation/Navigation/Alert.swift` · `NSWindow`、`NSViewController` | 新增 | `alert(_:onDismiss:action:)`、`alert(error:onDismiss:)` | 由状态弹警告框 | 1 |
 | `Sources/AppKitNavigation/Bindings/OnChange.swift` · `NSObject` | 新增 | `onChange(of:initial:_:)` 两个重载 | 值变了才做一次 | 2 |
 | `Sources/AppKitNavigation/Bindings/ViewTask.swift` · `NSView`、`NSViewController` | 新增 | `task(priority:_:)`、`task(id:priority:_:)` | 随界面起停的任务 | 3 |
@@ -147,8 +147,9 @@
 | `Sources/AppKitNavigation/Bindings/NSView.swift` · `NSWindow` | 修改 | 加「窗口里哪个视图有焦点」，与焦点绑定同一个定义 | 键盘命令要从窗口找到视图 | 4 |
 | `Sources/AppKitNavigation/Bindings/FileDropDestination.swift` · `NSView`、`NSWindow` | 新增 | `fileDropDestination(where:action:isTargeted:)`、`removeFileDropDestination()` | 文件拖放 | 5 |
 | `Sources/AppKitNavigation/Internal/FileDropView.swift` · `FileDropView : NSView` | 新增 | 垫在最底层的透明视图，实现 `NSDraggingDestination` | 同上 | 5 |
-| `Tests/AppKitNavigationTests/AlertPresentationTests.swift` | 新增 | 警告框的构造、按钮、由状态弹出、错误、退出 | 覆盖步骤 1 | 1 |
-| `Tests/AppKitNavigationTests/SheetPresentationTests.swift`、`PresentationOverloadTests.swift` | 修改 | 视图控制器的 `sheet`；五种形状都能编过 | 覆盖步骤 1 | 1 |
+| `Tests/AppKitNavigationTests/AlertPresentationTests.swift` | 新增 | 警告框的构造、按钮、由状态弹出、错误、退出；视图控制器的 `sheet` | 覆盖步骤 1 | 1 |
+| `Tests/AppKitNavigationTests/PresentationOverloadTests.swift` | 修改 | 视图控制器的 `sheet` 五种形状都能编过 | 覆盖步骤 1 | 1 |
+| `Tests/SwiftNavigationTests/ObserveTests.swift` | 修改 | 取消途中再用这个令牌不卡死 | 覆盖令牌的改动 | 5 |
 | `Tests/AppKitNavigationTests/OnChangeTests.swift` | 新增 | 值变了才调用、初次、生命周期 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/ViewTaskTests.swift` | 新增 | 起停、`id`、释放 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/CommandTests.swift` | 新增 | 命令翻译、焦点、放过、文本框与输入法 | 覆盖步骤 4 | 4 |
@@ -451,7 +452,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 
 - `SheetStyle` 不再存窗口，改存两个闭包：宿主准备好没有、宿主现在的窗口。窗口宿主照旧等 `isVisible`；视图控制器宿主等视图上屏，弹的时候取 `view.window`。
 - 不挡退出靠 `alert.window.preventsApplicationTerminationWhenModal = false`，在构造器里设。读 `alert.window` 会提前建出窗口，不影响之后再加按钮。
-- `alert(error:)` 按错误的域、代码和本地化描述认身份：换成描述不同的错误，会收起旧的再弹新的。不直接比 `NSError`，因为有的错误每次取 `userInfo` 都不相等。点按钮时马上清空状态，不等下屏后再比身份；否则描述每次都变的错误会一直重弹。
+- `alert(error:)` 给绑定里的错误一个编号（`ErrorIdentity`）：只在绑定被重新设置之后才再看一次错误，域、代码或本地化描述与上次不同，编号才变。编号变了，就收起旧的再弹新的。不在每次要用时现比，因为有的错误每次描述都不同、每次取 `userInfo` 都不相等，那样警告框会一直重弹、关不掉。
 - 恢复：点第几个按钮，就在警告框下屏、状态清空之后，对 `(error as NSError).recoveryAttempter` 调一次 `attemptRecovery(fromError:optionIndex:)`。等清空之后才做，恢复又失败、再设回同一个错误时才会重新弹出。Swift 为 `RecoverableError` 建的那个执行者不是 `NSObject`，要按 `AnyObject` 调。没有恢复选项的只有一个「好」。
 - `alert(_:onDismiss:action:)` 的 `action` 没有默认值：有默认值时，尾随闭包会被当成 `onDismiss`。
 
@@ -502,7 +503,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
      - 标题、说明、样式照参数；没加按钮时有系统的「好」。
      - 点按钮执行它的动作一次，再写回状态；取消键响应 Esc，危险键不响应回车。
      - `alert(_:)` 在状态有值时弹出，按钮的动作交给闭包，关掉后写回 `nil`，`onDismiss` 恰好一次。
-     - `alert(error:)` 显示错误的描述；显示着时换成描述不同的错误，换一个警告框；相同的错误不重弹；警告框正在收起时来的新错误接着弹；描述每次都变的错误也关得掉。
+     - `alert(error:)` 显示错误的描述；显示着时换成描述不同的错误，换一个警告框；相同的错误不重弹；警告框正在收起时来的新错误接着弹；描述每次都变的错误也关得掉，点按钮和退出都算。
      - 错误带恢复选项时，点哪个就执行哪个。
      - 弹着时请求退出，警告框先收起、状态写回，App 被问到；App 自己建的警告框照旧。
      - 视图控制器在 `viewDidLoad` 里挂的 sheet、警告框、面板，等视图上屏再弹；五种形状都能用；控制器释放时收起。
@@ -517,7 +518,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
      - 视图上屏才开始；已经在屏幕上的马上开始。不触发视图加载。
      - 移出窗口、窗口关闭或收起、视图或上级隐藏时取消；回来重新开始。最小化也一样。
      - 同一轮里移走又放回，任务不中断。
-     - `id` 变了取消旧的、开新的；`id` 相等不重开；离屏时变了，回来用新的。
+     - `id` 变了取消旧的、开新的；`id` 相等不重开；离屏时变了，或与离屏同时变了，回来用新的。
      - 动作运行期间宿主不释放，结束或取消后能释放；token 取消后任务取消、不再开始。
 4. **键盘命令** —— `NSViewCommands.swift`、`CommandMonitor.swift`、`NSView.swift` 与测试
    - 行为：

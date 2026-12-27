@@ -7,7 +7,9 @@ extension NSAlert {
     /// ```swift
     /// window.sheet(item: $model.deletionRequest) { [unowned self] request in
     ///   NSAlert(title: "Delete “\(request.name)”?", message: "This can't be undone.") { alert in
-    ///     alert.addButton("Delete", role: .destructive) { model.delete(request) }
+    ///     alert.addButton("Delete", role: .destructive) { [unowned self] in
+    ///       model.delete(request)
+    ///     }
     ///     alert.addButton("Cancel", role: .cancel)
     ///   }
     /// }

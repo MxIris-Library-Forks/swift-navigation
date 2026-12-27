@@ -1,6 +1,8 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 
   public import AppKit
+  import Observation
+  import SwiftNavigation
 
   extension NSWindow {
     /// Attaches an alert to this window as a sheet while a binding to optional alert state holds a
@@ -153,7 +155,8 @@
       onDismiss: (() -> Void)?
     ) -> ObserveToken {
       let recovery = ErrorRecovery()
-      return bindPresentation(style, item: error, id: { ErrorIdentity($0) }) {
+      let errorIdentity = ErrorIdentity(of: error)
+      return bindPresentation(style, item: error, id: { _ in errorIdentity.current() }) {
         // NB: Only now has the binding been cleared, so that a recovery that fails can set it to
         //     the same error again.
         let attempt = recovery.attempt
@@ -161,12 +164,7 @@
         onDismiss?()
         attempt?()
       } content: { shownError in
-        // NB: Cleared with the click, rather than once the alert has gone: an error may not be
-        //     recognized any more by then, if it describes itself in other words each time.
-        NSAlert(error: shownError.wrappedValue) { attempt in
-          recovery.attempt = attempt
-          error.wrappedValue = nil
-        }
+        NSAlert(error: shownError.wrappedValue) { recovery.attempt = $0 }
       }
     }
   }
@@ -177,42 +175,73 @@
     var attempt: (@MainActor () -> Void)?
   }
 
-  /// Tells errors apart by their domain and code, and by what an alert says about them.
+  /// Gives the error that a binding holds a number, which is another one once the binding has been
+  /// set to an error that an alert describes in other words.
   ///
-  /// Not by comparing `NSError`s: errors of one type without a `userInfo` are equal then, whatever
-  /// values they carry, and one that makes its `userInfo` anew each time is not equal to itself.
-  private struct ErrorIdentity: Hashable {
-    let domain: String
-    let code: Int
-    let description: String
+  /// The error is only looked at when the binding has been set. Comparing it each time the number is
+  /// asked for would not do: an error that says when it is described, or makes its `userInfo` anew
+  /// each time, would never be the one that is shown, and its alert could not be dismissed. And
+  /// errors of one type without a `userInfo` are equal as far as `NSError` is concerned, whatever
+  /// values they carry.
+  @MainActor
+  private final class ErrorIdentity<Failure: Error> {
+    private struct Description: Equatable {
+      let domain: String
+      let code: Int
+      let text: String
+    }
 
-    init(_ error: any Error) {
-      let error = error as NSError
-      domain = error.domain
-      code = error.code
-      description = error.localizedDescription
+    private let error: UIBinding<Failure?>
+    private let hasBeenSet = LockIsolated(true)
+    private var description: Description?
+    private var number = 0
+
+    init(of error: UIBinding<Failure?>) {
+      self.error = error
+    }
+
+    func current() -> Int {
+      let isLookedAtAgain = hasBeenSet.withLock { hasBeenSet in
+        defer { hasBeenSet = false }
+        return hasBeenSet
+      }
+      guard isLookedAtAgain else { return number }
+      let error = withObservationTracking {
+        self.error.wrappedValue
+      } onChange: { [hasBeenSet] in
+        hasBeenSet.withLock { $0 = true }
+      }
+      let newDescription = (error as NSError?).map {
+        Description(domain: $0.domain, code: $0.code, text: $0.localizedDescription)
+      }
+      if newDescription != description {
+        description = newDescription
+        number += 1
+      }
+      return number
     }
   }
 
   extension NSAlert {
-    /// Creates an alert that describes an error, and calls `didAnswer` when the user clicks one of
-    /// its buttons, with the recovery the button stands for, if any.
+    /// Creates an alert that describes an error, and hands the recovery the user chooses to
+    /// `chooseRecovery`.
     fileprivate convenience init(
       error: any Error,
-      didAnswer: @escaping (_ attemptRecovery: (@MainActor () -> Void)?) -> Void
+      chooseRecovery: @escaping (_ attempt: @escaping @MainActor () -> Void) -> Void
     ) {
       self.init(error: error)
       appKitNavigationLetsAppQuit()
       let error = error as NSError
       // NB: Any object that has the method will do. The one Swift makes for a 'RecoverableError' is
       //     not an 'NSObject'.
-      let recoveryAttempter = error.recoveryAttempter as AnyObject?
-      let recoveryOptionCount = error.localizedRecoveryOptions?.count ?? 0
-      for (index, button) in buttons.enumerated() {
+      guard
+        let recoveryAttempter = error.recoveryAttempter as AnyObject?,
+        let recoveryOptions = error.localizedRecoveryOptions
+      else { return }
+      for (optionIndex, button) in zip(recoveryOptions.indices, buttons) {
         button.createActionProxyIfNeeded().addBindingAction { _ in
-          guard let recoveryAttempter, index < recoveryOptionCount else { return didAnswer(nil) }
-          didAnswer {
-            _ = recoveryAttempter.attemptRecovery?(fromError: error, optionIndex: index)
+          chooseRecovery {
+            _ = recoveryAttempter.attemptRecovery?(fromError: error, optionIndex: optionIndex)
           }
         }
       }

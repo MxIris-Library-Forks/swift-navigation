@@ -213,7 +213,31 @@
       XCTAssertEqual(dismissCount, 1)
     }
 
-    // NB: An error may well come up while the alert for the one before is still leaving.
+    // NB: AppKit ends the alert itself then, without a click.
+    @MainActor
+    func testAnErrorThatIsNeverTheSameIsClearedWhenTheUserQuits() {
+      let application = NSApplication.shared
+      let recorder = QuitRecorder()
+      let previousDelegate = application.delegate
+      application.delegate = recorder
+      defer { application.delegate = previousDelegate }
+      let host = makeHost()
+      @UIBinding var error: UnstableFailure? = UnstableFailure()
+      var dismissCount = 0
+      host.window.alert(error: $error) { dismissCount += 1 }
+      XCTAssertTrue(waitUntil { host.window.attachedSheet != nil }, "The alert never appeared")
+
+      application.terminate(nil)
+
+      XCTAssertEqual(recorder.requestCount, 1)
+      XCTAssertTrue(waitUntil { dismissCount > 0 }, "The alert did not end")
+      spinRunLoop(for: 0.5)
+      XCTAssertNil(error)
+      XCTAssertNil(host.window.attachedSheet, "The alert came back")
+    }
+
+    // NB: An error may well come up while the alert for the one before is still leaving, and the
+    //     user may click twice.
     @MainActor
     func testAnErrorSetWhileTheAlertIsLeavingIsShownNext() throws {
       let host = makeHost()
@@ -222,8 +246,10 @@
       XCTAssertTrue(waitUntil { host.window.attachedSheet != nil }, "The alert never appeared")
       let firstSheet = try XCTUnwrap(host.window.attachedSheet)
 
-      try XCTUnwrap(buttons(in: firstSheet).first).performClick(nil)
+      let button = try XCTUnwrap(buttons(in: firstSheet).first)
+      button.performClick(nil)
       error = Failure(text: "Second")
+      button.performClick(nil)
 
       XCTAssertTrue(
         waitUntil { host.window.attachedSheet.map { self.texts(in: $0).contains("Second") } == true },

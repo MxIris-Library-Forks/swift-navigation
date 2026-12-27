@@ -181,6 +181,25 @@
       XCTAssertTrue(waitUntil { log.starts == ["", "b"] }, "\(log.starts)")
     }
 
+    // NB: The change arrives before anything has looked at whether the view is still on screen.
+    @MainActor
+    func testAnIdentifierThatChangesAsTheViewLeavesStartsNothing() {
+      let host = makeHost()
+      let model = Model()
+      let log = TaskLog()
+      host.view.task(id: { model.query }) { await log.run(model.query) }
+      XCTAssertTrue(waitUntil { log.starts == [""] })
+
+      host.window.orderOut(nil)
+      model.query = "b"
+      settle()
+      XCTAssertEqual(log.starts, [""], "The action started while the view was off screen")
+      XCTAssertEqual(log.cancelCount, 1)
+
+      host.window.orderFront(nil)
+      XCTAssertTrue(waitUntil { log.starts == ["", "b"] }, "\(log.starts)")
+    }
+
     @MainActor
     func testWhatTheActionReadsIsNotFollowed() {
       let host = makeHost()

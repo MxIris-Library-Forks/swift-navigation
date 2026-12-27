@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-appkit-alerts-tasks-and-commands.md</code></dd></div>
@@ -209,7 +209,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary"><h2>摘要</h2>
 <p>给 AppKitNavigation 补四块：由状态弹警告框，一行就能建好，弹着时也能退出 App；任务随界面出现和消失起停，值变了才做一次；列表和文本框响应回车、Delete、Esc 与方向键，不用建子类；把文件拖进视图或窗口。都是新增，现有调用不用改；唯一的行为变化是，用 <code>AlertState</code> 建的警告框不再挡住退出。</p>
-<div class="callout"><p class="callout-title">要你定</p><p>没有悬着的问题。下面两条是没问就采用的假设，不同意就说：</p><ul><li>警告框不挡退出，作为默认。要挡的，建好后把 <code>alert.window.preventsApplicationTerminationWhenModal</code> 设回 <code>true</code>。</li><li>任务的起停照 AppKit 的「出现、消失」，不照 SwiftUI：下游手写的就是前者，最小化后继续轮询也没有意义。</li></ul>
+<div class="callout"><p class="callout-title">没有询问就采用的假设</p><ul><li>警告框不挡退出，作为默认。要挡的，建好后把 <code>alert.window.preventsApplicationTerminationWhenModal</code> 设回 <code>true</code>。</li><li>任务的起停照 AppKit 的「出现、消失」，不照 SwiftUI：下游手写的就是前者，最小化后继续轮询也没有意义。</li></ul>
 </div>
 </section>
 <section id="motivation"><h2>动机</h2>
@@ -235,7 +235,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <h3>警告框</h3>
 <p><strong>一行建好</strong>：<code>NSAlert(title:message:style:configure:)</code> 收标题与说明，在闭包里加按钮、附加视图。<code>addButton(_:role:action:)</code> 加一个带闭包的按钮，角色与 <code>ButtonState</code> 相同：取消键响应 Esc，危险键不响应回车。</p>
 <p><strong>由状态弹出</strong>，三种写法：</p>
-<ul><li>模型里存自己的类型：照旧用 <code>sheet(item:)</code>，闭包里返回上面那样的警告框。</li><li>模型里存 <code>AlertState</code>：<code>alert($model.alert) { action in }</code>，与 SwiftUI 版同形。</li><li>模型里存错误：<code>alert(error: $model.error)</code>，用系统的 <code>NSAlert(error:)</code>；错误自带恢复选项时，点了哪个就执行哪个。</li></ul>
+<ul><li>模型里存自己的类型：照旧用 <code>sheet(item:)</code>，闭包里返回上面那样的警告框。</li><li>模型里存 <code>AlertState</code>：<code>alert($model.alert) { action in }</code>，与 SwiftUI 版同形；按钮都没有动作（<code>AlertState&lt;Never&gt;</code>）时不用给闭包。</li><li>模型里存错误：<code>alert(error: $model.error)</code>，用系统的 <code>NSAlert(error:)</code>；错误自带恢复选项时，点了哪个就执行哪个。</li></ul>
 <p><code>alert</code> 在 <code>NSWindow</code> 和 <code>NSViewController</code> 上都有。</p>
 <p><strong>视图控制器也能挂 sheet</strong>：<code>NSViewController.sheet(…)</code> 收窗口、警告框、存取面板，与 <code>NSWindow.sheet</code> 同样的五种形状，等视图上屏再弹。视图控制器的内容照旧用 <code>present(…, style: .sheet)</code>。</p>
 <p><strong>不挡退出</strong>：上面两个构造器与 <code>alert(error:)</code> 建的警告框，弹着时按 ⌘Q 会先收起再退出，与 SwiftUI 相同；状态照用户关闭处理，写回 <code>nil</code>。App 自己 <code>NSAlert()</code> 建的不动。</p>
@@ -249,7 +249,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <p><code>NSView.onCommand(_:isEnabled:perform:)</code>：视图有焦点时，按下对应的键就执行动作，这个键不再往下走。</p>
 <ul><li>收的是命令而不是按键，由系统的键绑定翻译。常用的有现成的名字：<code>.submit</code>（回车与 Enter）、<code>.delete</code>（⌫ 与 ⌦）、<code>.cancel</code>（Esc）、<code>.moveUp</code>、<code>.moveDown</code>、<code>.moveLeft</code>、<code>.moveRight</code>；别的用 <code>AppKitCommand(#selector(…))</code> 自己建。</li><li><code>isEnabled</code> 返回假时当作没有登记，按键照常走，例如没有选中行时回车仍归默认按钮。</li><li>「有焦点」与 <code>bind(focus:)</code> 的定义相同，文本框在编辑时算有焦点。表格里正在编辑单元格时，⌫ 归文字，不会删行。</li><li>输入法还有待定文字时一律放过。</li><li>同一个视图上再登记同一个命令，换掉前一个。</li></ul>
 <h3>文件拖放</h3>
-<p><code>NSView.fileDropDestination(where:isTargeted:action:)</code>，<code>NSWindow</code> 上也有：</p>
+<p><code>NSView.fileDropDestination(where:action:isTargeted:)</code>，<code>NSWindow</code> 上也有：</p>
 <ul><li><code>where:</code> 逐个判断收不收；一个都不收就不接受拖放，光标上的数字是收下的个数，动作只拿到收下的。</li><li><code>isTargeted</code> 在能落下的拖放进入和离开时各调用一次，用来画高亮。</li><li>松手那一刻再按 <code>where:</code> 查一遍，因为条件可能已经变了。</li><li>窗口弹着 sheet 时不接受。</li><li>视图里自己接收拖放的控件优先。</li></ul>
 <h3>非目标</h3>
 <ul><li><strong><code>onAppear</code>、<code>onDisappear</code></strong>：控制器覆写 <code>viewWillAppear</code> 就行；要异步刷新的用 <code>task</code>。</li><li><strong><code>await</code> 一个警告框的答案</strong>：AppKitPlus 的 <code>present(for:)</code> 与系统的 <code>beginSheetModal(for:)</code> 都已经是异步的。</li><li><strong>带 ⌘ 的快捷键、全局热键</strong>：前者归菜单项，后者是另一类功能。</li><li><strong>照普通字符响应按键</strong>：会抢走列表的输入定位（type select）。</li><li><strong>拖出、排序、文件以外的内容、文件承诺（file promise）</strong>：排序归数据源；其余下游没有用到，视图上可以用 AppKitPlus 的 <code>NSDropInteraction</code>。</li><li><strong>分栏的初始宽度</strong>：7 个文件在手写，但与状态无关，适合放进 AppKitPlus 或 UIFoundation。</li><li><strong>0016 的双击动作不自动带上回车</strong>：两者分开登记，各写一行，免得改变现有 App 的行为。</li></ul>
@@ -257,7 +257,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="architecture"><h2>架构图</h2>
 <ul class="legend"><li><i class="swatch swatch-added"></i>新增</li><li><i class="swatch swatch-changed"></i>修改</li><li><i class="swatch swatch-kept"></i>不变</li></ul>
 <div class="figure">
-<svg viewBox="0 0 1000 350" role="img" aria-label="What changes in AppKitNavigation">
+<svg viewBox="0 0 1000 450" role="img" aria-label="What changes in AppKitNavigation">
 <rect class="group" x="10" y="10" width="320" height="330" rx="10"/><text class="group-label" x="22" y="30">Navigation/</text>
 <rect class="box-added" x="25" y="42" width="290" height="64" rx="6"/><text x="35" y="61">Alert.swift</text><text class="caption" x="35" y="79">alert(_:action:)  AlertState</text><text class="caption" x="35" y="95">alert(error:)</text>
 <rect class="box-changed" x="25" y="114" width="290" height="64" rx="6"/><text x="35" y="133">Sheet.swift</text><text class="caption" x="35" y="151">+ NSViewController.sheet(...)</text><text class="caption" x="35" y="167">SheetStyle asks its host for the window</text>
@@ -267,12 +267,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <rect class="box-added" x="360" y="170" width="290" height="48" rx="6"/><text x="370" y="189">ViewTask.swift</text><text class="caption" x="370" y="207">task(_:), task(id:_:)</text>
 <rect class="box-added" x="360" y="226" width="290" height="48" rx="6"/><text x="370" y="245">NSViewCommands.swift</text><text class="caption" x="370" y="263">onCommand(_:isEnabled:perform:)</text>
 <rect class="box-added" x="360" y="282" width="290" height="48" rx="6"/><text x="370" y="301">FileDropDestination.swift</text><text class="caption" x="370" y="319">fileDropDestination(where:...)</text>
-<rect class="group" x="680" y="10" width="310" height="330" rx="10"/><text class="group-label" x="692" y="30">Internal/</text>
+<rect class="group" x="680" y="10" width="310" height="386" rx="10"/><text class="group-label" x="692" y="30">Internal/</text>
 <rect class="box-kept" x="695" y="42" width="280" height="48" rx="6"/><text x="705" y="61">PresentationStyle, bindPresentation</text><text class="caption" x="705" y="79">who shows, when it has ended</text>
 <rect class="box-kept" x="695" y="114" width="280" height="48" rx="6"/><text x="705" y="133">ObservedRead.swift</text><text class="caption" x="705" y="151">follows only what is read</text>
 <rect class="box-added" x="695" y="170" width="280" height="48" rx="6"/><text x="705" y="189">OnScreenTask.swift</text><text class="caption" x="705" y="207">uses RunLoopWait (changed), observeRead</text>
 <rect class="box-added" x="695" y="226" width="280" height="48" rx="6"/><text x="705" y="245">CommandMonitor.swift</text><text class="caption" x="705" y="263">one event monitor for the app</text>
 <rect class="box-added" x="695" y="282" width="280" height="48" rx="6"/><text x="705" y="301">FileDropView.swift</text><text class="caption" x="705" y="319">clear, behind everything</text>
+<rect class="box-added" x="695" y="338" width="280" height="48" rx="6"/><text x="705" y="357">HeldTokens.swift</text><text class="caption" x="705" y="375">keeps the tokens of onChange and task</text>
+<rect class="group" x="10" y="350" width="320" height="90" rx="10"/><text class="group-label" x="22" y="370">SwiftNavigation/</text>
+<rect class="box-changed" x="25" y="380" width="290" height="48" rx="6"/><text x="35" y="399">ObserveToken.cancel()</text><text class="caption" x="35" y="417">calls back without holding its lock</text>
 <path class="arrow" d="M 650 138 L 695 138"/>
 <path class="arrow" d="M 650 194 L 695 194"/>
 <path class="arrow" d="M 650 250 L 695 250"/>
@@ -369,18 +372,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tbody>
 <tr><td><code>Bindings/NSAlert.swift</code> · <code>NSAlert</code></td><td><span class="tag tag-changed">修改</span></td><td><code>init(title:message:style:configure:)</code>、<code>addButton(_:role:action:)</code>；<code>init(state:handler:)</code> 建的不挡退出；带恢复选项的错误执行选中的恢复</td><td>一行建好警告框</td><td class="numeric">1</td></tr>
 <tr><td><code>Navigation/Sheet.swift</code> · <code>NSViewController</code>、<code>SheetStyle</code></td><td><span class="tag tag-changed">修改</span></td><td><code>NSViewController.sheet</code> 五个重载；<code>SheetStyle</code> 从「哪个窗口」改成「宿主现在的窗口、准备好没有」</td><td>视图控制器挂警告框与面板</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/SwiftNavigation/Observe.swift</code> · <code>ObserveToken</code></td><td><span class="tag tag-changed">修改</span></td><td><code>cancel()</code> 在放开锁之后才调用 <code>onCancel</code></td><td>取消时会回调 App 的代码，那里再看这个令牌就会卡死</td><td class="numeric">5</td></tr>
 <tr><td><code>Navigation/Alert.swift</code> · <code>NSWindow</code>、<code>NSViewController</code></td><td><span class="tag tag-added">新增</span></td><td><code>alert(_:onDismiss:action:)</code>、<code>alert(error:onDismiss:)</code></td><td>由状态弹警告框</td><td class="numeric">1</td></tr>
 <tr><td><code>Bindings/OnChange.swift</code> · <code>NSObject</code></td><td><span class="tag tag-added">新增</span></td><td><code>onChange(of:initial:_:)</code> 两个重载</td><td>值变了才做一次</td><td class="numeric">2</td></tr>
 <tr><td><code>Bindings/ViewTask.swift</code> · <code>NSView</code>、<code>NSViewController</code></td><td><span class="tag tag-added">新增</span></td><td><code>task(priority:_:)</code>、<code>task(id:priority:_:)</code></td><td>随界面起停的任务</td><td class="numeric">3</td></tr>
 <tr><td><code>Internal/OnScreenTask.swift</code> · <code>OnScreenTask</code></td><td><span class="tag tag-added">新增</span></td><td>等上屏、开任务、等离屏、取消；<code>id</code> 变了重开</td><td>视图与控制器共用</td><td class="numeric">3</td></tr>
+<tr><td><code>Internal/HeldTokens.swift</code> · <code>NSObject</code></td><td><span class="tag tag-added">新增</span></td><td>对象替数量不限的令牌留引用，已取消的顺手清掉</td><td><code>onChange</code> 与 <code>task</code> 没有「一个属性一个绑定」的位置可放</td><td class="numeric">2、3</td></tr>
 <tr><td><code>Internal/RunLoopWait.swift</code> · <code>NSView</code>、<code>NSViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>加「与 AppKit 的出现、消失一致」的判断</td><td>现有的判断不看隐藏</td><td class="numeric">3</td></tr>
 <tr><td><code>Bindings/NSViewCommands.swift</code> · <code>NSView</code>、<code>AppKitCommand</code></td><td><span class="tag tag-added">新增</span></td><td><code>onCommand(_:isEnabled:perform:)</code> 与命令类型</td><td>键盘命令</td><td class="numeric">4</td></tr>
 <tr><td><code>Internal/CommandMonitor.swift</code> · <code>CommandMonitor</code>、<code>CommandInterpreter</code></td><td><span class="tag tag-added">新增</span></td><td>全 App 一个本地监视器：找到有焦点的视图，翻译按键，调用登记的动作</td><td>不建子类、不替换系统方法</td><td class="numeric">4</td></tr>
-<tr><td><code>Bindings/NSView.swift</code> · <code>NSView</code></td><td><span class="tag tag-changed">修改</span></td><td>有焦点的判断从文件私有改成模块内可用</td><td>键盘命令用同一个定义</td><td class="numeric">4</td></tr>
-<tr><td><code>Bindings/FileDropDestination.swift</code> · <code>NSView</code>、<code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>fileDropDestination(where:isTargeted:action:)</code>、<code>removeFileDropDestination()</code></td><td>文件拖放</td><td class="numeric">5</td></tr>
+<tr><td><code>Bindings/NSView.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-changed">修改</span></td><td>加「窗口里哪个视图有焦点」，与焦点绑定同一个定义</td><td>键盘命令要从窗口找到视图</td><td class="numeric">4</td></tr>
+<tr><td><code>Bindings/FileDropDestination.swift</code> · <code>NSView</code>、<code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>fileDropDestination(where:action:isTargeted:)</code>、<code>removeFileDropDestination()</code></td><td>文件拖放</td><td class="numeric">5</td></tr>
 <tr><td><code>Internal/FileDropView.swift</code> · <code>FileDropView : NSView</code></td><td><span class="tag tag-added">新增</span></td><td>垫在最底层的透明视图，实现 <code>NSDraggingDestination</code></td><td>同上</td><td class="numeric">5</td></tr>
-<tr><td><code>AlertPresentationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>警告框的构造、按钮、由状态弹出、错误、退出</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
-<tr><td><code>SheetPresentationTests.swift</code>、<code>PresentationOverloadTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>视图控制器的 <code>sheet</code>；五种形状都能编过</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+<tr><td><code>AlertPresentationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>警告框的构造、按钮、由状态弹出、错误、退出；视图控制器的 <code>sheet</code></td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+<tr><td><code>PresentationOverloadTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>视图控制器的 <code>sheet</code> 五种形状都能编过</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+<tr><td><code>Tests/SwiftNavigationTests/ObserveTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>取消途中再用这个令牌不卡死</td><td>覆盖令牌的改动</td><td class="numeric">5</td></tr>
 <tr><td><code>OnChangeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>值变了才调用、初次、生命周期</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
 <tr><td><code>ViewTaskTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>起停、<code>id</code>、释放</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
 <tr><td><code>CommandTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>命令翻译、焦点、放过、文本框与输入法</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
@@ -417,7 +423,13 @@ extension NSWindow {
   public func alert&lt;Action&gt;(
     _ state: UIBinding&lt;AlertState&lt;Action&gt;?&gt;,
     onDismiss: (() -&gt; Void)? = nil,
-    action handler: @escaping (_ action: Action?) -&gt; Void = { (_: Never?) in }
+    action handler: @escaping (_ action: Action?) -&gt; Void
+  ) -&gt; ObserveToken
+
+  // For an alert whose buttons only dismiss it.
+  @discardableResult
+  public func alert(
+    _ state: UIBinding&lt;AlertState&lt;Never&gt;?&gt;, onDismiss: (() -&gt; Void)? = nil
   ) -&gt; ObserveToken
 
   @discardableResult
@@ -488,8 +500,8 @@ extension NSView {
   @discardableResult
   public func fileDropDestination(
     where isIncluded: @escaping (_ url: URL) -&gt; Bool = { _ in true },
-    isTargeted: @escaping (_ isTargeted: Bool) -&gt; Void = { _ in },
-    action: @escaping (_ urls: [URL]) -&gt; Void
+    action: @escaping (_ urls: [URL]) -&gt; Void,
+    isTargeted: @escaping (_ isTargeted: Bool) -&gt; Void = { _ in }
   ) -&gt; ObserveToken
 
   public func removeFileDropDestination()
@@ -514,17 +526,15 @@ tableView.onCommand(.submit, isEnabled: { [unowned self] in viewModel.hasSelecti
 }
 tableView.onCommand(.delete) { [unowned self] in viewModel.removeSelection() }
 
-contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [unowned self] _ in
-} action: { [unowned self] urls in
+contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [unowned self] urls in
   open(urls)
 }</code></pre>
-<p>最后一处两个闭包都写出来是为了展示形状；不需要高亮时写 <code>fileDropDestination(where:action:)</code> 就行。</p>
 </div>
 </details>
 <details>
 <summary>警告框与错误</summary>
 <div class="details-body">
-<ul><li><code>SheetStyle</code> 不再存窗口，改存两个闭包：宿主准备好没有、宿主现在的窗口。窗口宿主照旧等 <code>isVisible</code>；视图控制器宿主等视图上屏，弹的时候取 <code>view.window</code>。</li><li>不挡退出靠 <code>alert.window.preventsApplicationTerminationWhenModal = false</code>，在构造器里设。读 <code>alert.window</code> 会提前建出窗口，不影响之后再加按钮。</li><li><code>alert(error:)</code> 的身份是「<code>NSError</code> 加本地化描述」：换成描述不同的错误，会收起旧的再弹新的。</li><li>恢复：<code>(error as NSError).recoveryAttempter</code> 是 <code>NSObject</code> 时，点第几个按钮就调 <code>attemptRecovery(fromError:optionIndex:)</code>；没有恢复选项的只有一个「好」。</li></ul>
+<ul><li><code>SheetStyle</code> 不再存窗口，改存两个闭包：宿主准备好没有、宿主现在的窗口。窗口宿主照旧等 <code>isVisible</code>；视图控制器宿主等视图上屏，弹的时候取 <code>view.window</code>。</li><li>不挡退出靠 <code>alert.window.preventsApplicationTerminationWhenModal = false</code>，在构造器里设。读 <code>alert.window</code> 会提前建出窗口，不影响之后再加按钮。</li><li><code>alert(error:)</code> 给绑定里的错误一个编号（<code>ErrorIdentity</code>）：只在绑定被重新设置之后才再看一次错误，域、代码或本地化描述与上次不同，编号才变。编号变了，就收起旧的再弹新的。不在每次要用时现比，因为有的错误每次描述都不同、每次取 <code>userInfo</code> 都不相等，那样警告框会一直重弹、关不掉。</li><li>恢复：点第几个按钮，就在警告框下屏、状态清空之后，对 <code>(error as NSError).recoveryAttempter</code> 调一次 <code>attemptRecovery(fromError:optionIndex:)</code>。等清空之后才做，恢复又失败、再设回同一个错误时才会重新弹出。Swift 为 <code>RecoverableError</code> 建的那个执行者不是 <code>NSObject</code>，要按 <code>AnyObject</code> 调。没有恢复选项的只有一个「好」。</li><li><code>alert(_:onDismiss:action:)</code> 的 <code>action</code> 没有默认值：有默认值时，尾随闭包会被当成 <code>onDismiss</code>。</li></ul>
 </div>
 </details>
 <details>
@@ -537,13 +547,13 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <details>
 <summary>键盘命令的分发</summary>
 <div class="details-body">
-<ul><li>第一次登记时装上监视器，之后一直留着。焦点视图上没有登记过命令时，只多查一次关联对象。</li><li>焦点视图：<code>event.window</code> 的第一响应者；它是字段编辑器时，取它的委托所在的文本框。<code>NSTextInputClient.hasMarkedText()</code> 为真就放过。</li><li><code>CommandInterpreter</code> 是一个不在响应链里的 <code>NSResponder</code>，覆写 <code>doCommand(by:)</code> 记下命令，覆写 <code>insertText(_:)</code> 丢掉文字。</li><li>已知限制：用户自定义的多段键绑定（先按一个前缀键）会被翻译两次；只影响登记了命令的视图。</li></ul>
+<ul><li>第一次登记时装上监视器，之后一直留着。焦点视图上没有登记过命令时，只多查一次关联对象。</li><li>焦点视图：<code>event.window</code> 的第一响应者；它是字段编辑器时，取它正在编辑的文本框。没有单元格视图的表格会亲自当字段编辑器的委托，这时不算表格有焦点。<code>NSTextInputClient.hasMarkedText()</code> 为真就放过。</li><li>系统调用各个本地监视器的先后没有保证，App 自己也装了监视器时，谁先看到按键不一定。</li><li><code>CommandInterpreter</code> 是一个不在响应链里的 <code>NSResponder</code>，覆写 <code>doCommand(by:)</code> 记下命令，覆写 <code>insertText(_:)</code> 丢掉文字。</li><li>已知限制：用户自定义的多段键绑定（先按一个前缀键）会被翻译两次；只影响登记了命令的视图。</li></ul>
 </div>
 </details>
 <details>
 <summary>文件拖放的视图</summary>
 <div class="details-body">
-<ul><li><code>FileDropView</code> 的 <code>hitTest(_:)</code> 返回 <code>nil</code>，不进辅助功能树，不画东西。加进视图时垫在所有子视图下面，<code>autoresizingMask</code> 跟着变大小。窗口版加进 <code>contentView.superview</code>。</li><li>加到 <code>arrangesAllSubviews</code> 为真的 <code>NSSplitView</code> 上会多出一栏，这时 <code>reportIssue</code>，不添加。</li><li>操作优先 <code>.copy</code>，其次 <code>.generic</code>、<code>.link</code>，从不用 <code>.move</code>，免得来源删掉原文件。</li><li><code>performDragOperation</code> 只核对，动作放在 <code>concludeDragOperation</code>，这样动作里弹出阻塞的窗口时，拖着的图标已经收走。</li><li>窗口的框架视图会随 <code>styleMask</code> 换掉（例如有标题栏变成没有），之后要重新登记；写进文档注释。</li></ul>
+<ul><li><code>FileDropView</code> 的 <code>hitTest(_:)</code> 返回 <code>nil</code>，不进辅助功能树，不画东西。加进视图时垫在所有子视图下面，<code>autoresizingMask</code> 跟着变大小。窗口版加进 <code>contentView.superview</code>。</li><li>加到 <code>arrangesAllSubviews</code> 为真的 <code>NSSplitView</code> 上会多出一栏，这时 <code>reportIssue</code>，不添加。</li><li>操作优先 <code>.copy</code>，其次 <code>.generic</code>、<code>.link</code>，从不用 <code>.move</code>，免得来源删掉原文件。</li><li>动作在前、<code>isTargeted</code> 在后，与 SwiftUI 的 <code>dropDestination</code> 相同；反过来时，不写 <code>where:</code> 的调用会把第一个尾随闭包当成过滤条件。</li><li><code>performDragOperation</code> 只核对，动作放在 <code>concludeDragOperation</code>，这样动作里弹出阻塞的窗口时，拖着的图标已经收走。</li><li>悬停途中视图离开窗口，AppKit 不会说拖放已离开，所以由它自己补一次 <code>isTargeted(false)</code>；放到下一轮再补，因为窗口可能正在释放，那时回调会碰到已经没了的控制器。</li><li>窗口的框架视图会随 <code>styleMask</code> 换掉（例如有标题栏变成没有），之后要重新登记；写进文档注释。</li></ul>
 </div>
 </details>
 </section>
@@ -551,7 +561,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <details>
 <summary>现有机制、先例与小实验</summary>
 <div class="details-body">
-<ul><li><strong>现有机制</strong>：<ul><li><code>NSWindow.sheet</code>（<code>Sources/AppKitNavigation/Navigation/Sheet.swift</code>）能弹警告框，内容由闭包返回。<code>NSViewController</code> 只有 <code>present(…, style: .sheet)</code>，内容必须是视图控制器，挂不了警告框和面板。0005 删掉过 <code>NSViewController.sheet</code>，那个的内容是视图控制器，与 <code>present</code> 重复，而且不等视图出现；这里要的内容不同。</li><li><code>NSAlert(state:handler:)</code>（<code>Bindings/NSAlert.swift</code>）从 <code>AlertState</code> 建警告框，下游只有 PrivateSymbols 用；其余项目的模型里存的是自己的类型。</li><li><code>RunLoopWait</code>（<code>Internal/RunLoopWait.swift</code>）在主 run loop 每次要休息前检查一个条件，弹出层靠它等视图上屏。</li><li><code>observeRead(_:apply:)</code>（<code>Internal/ObservedRead.swift</code>）只订阅「读」的那一半，值变了再做动作。</li><li>视图「有焦点」的定义在 <code>Bindings/NSView.swift</code>：自己是第一响应者，或自己是正在编辑的文本框；焦点在子视图里不算。</li></ul></li><li><strong>AppKitPlus</strong>：有带闭包的警告框按钮 <code>NSAlertAction</code>，有视图用的 <code>NSDropInteraction</code>（靠替换类实现，窗口用不了）；没有按键命令，也没有随视图起停的任务。</li><li><strong>SwiftUI 的先例</strong>（macOS 27.2 SDK 的 <code>.swiftinterface</code>）：<ul><li><code>alert(error: Binding&lt;E?&gt;, actions:)</code>、<code>alert(_:item:actions:message:)</code>。</li><li><code>task(id:priority:_:)</code>、<code>onChange(of:initial:_:)</code>，动作有不带参数和收新旧两个值两种。</li><li><code>onCommand(_: Selector, perform:)</code>、<code>onDeleteCommand</code>、<code>onExitCommand</code>、<code>onMoveCommand</code>、<code>onSubmit</code>。</li><li><code>dropDestination(for:action:isTargeted:)</code>。</li></ul></li><li><strong>小实验</strong>（<code>/tmp/spikes/CommandsAndTasks</code>，一次性程序，没有分支；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论全部相同）：<ul><li><strong>小实验：不建子类能不能截到列表的按键</strong> —— 做法：<code>NSEvent</code> 的本地监视器先看一眼按键，再交给一个不在界面上的 <code>NSResponder</code> 用 <code>interpretKeyEvents(_:)</code> 翻译。结论：能，而且拿到的是编辑命令而不是键码：回车与小键盘 Enter 都是 <code>insertNewline:</code>，⌫ 是 <code>deleteBackward:</code>，⌦ 是 <code>deleteForward:</code>，Esc 是 <code>cancelOperation:</code>；⌥⌫、⌘⌫ 是别的命令，自动分开。监视器吞掉的回车不再触发窗口的默认按钮，放过的照旧触发。证据：<code>Keyboard</code> 1、2。</li><li><strong>小实验：文本框里行不行</strong> —— 结论：行，焦点在字段编辑器上，由它的 <code>currentEditor()</code> 认出文本框；吞掉的键不影响正在编辑的文字。输入法组字时回车也会翻译成 <code>insertNewline:</code>，所以有待定文字时必须放过。证据：<code>Keyboard</code> 3、4、6。</li><li><strong>小实验：哪些事件监视器看得到</strong> —— 结论：经 <code>NSApplication.sendEvent(_:)</code> 的都看得到，sheet 与 <code>runModal()</code> 里也一样；直接调用 <code>NSWindow.sendEvent(_:)</code> 或 <code>keyDown(with:)</code> 的看不到。证据：<code>Keyboard</code> 5、7，<code>Rest</code>。</li><li><strong>小实验：AppKit 什么时候说视图出现、消失</strong> —— 结论：<code>viewDidAppear</code> / <code>viewDidDisappear</code> 与「窗口的 <code>isVisible</code> 为真，而且视图和上级都没隐藏」完全一致；最小化、隐藏 App、隐藏上级视图都算消失，被别的窗口盖住、透明不算。SwiftUI 的 <code>task</code> 不同，只在视图移出层级时取消。证据：<code>Appearance</code> 20 步。</li><li><strong>小实验：警告框为什么挡住退出</strong> —— 结论：警告框的窗口默认 <code>preventsApplicationTerminationWhenModal</code> 为真，作为 sheet 弹着时 AppKit 根本不问 <code>applicationShouldTerminate</code>。设为假之后，AppKit 先以 <code>.abort</code> 收起警告框，再问 App。SwiftUI 的警告框弹着时本来就能退出。证据：<code>Alerts</code>，<code>asked 0</code> 对 <code>asked 1</code>。</li><li><strong>小实验：危险按钮会不会默认响应回车</strong> —— 结论：不会，<code>hasDestructiveAction</code> 的按钮在显示时被 AppKit 去掉回车键，不用另外处理。证据：<code>Rest</code>，<code>shown ["Delete []", …]</code>。</li><li><strong>小实验：带恢复选项的错误</strong> —— 结论：<code>NSAlert(error:)</code> 按恢复选项建按钮，但点了什么都不做，要自己调用 <code>recoveryAttempter</code>。证据：<code>Alerts</code>。</li><li><strong>小实验：两个文字不同的错误相不相等</strong> —— 结论：转成 <code>NSError</code> 后相等，只比域和代码。所以换了错误要连描述一起比。证据：<code>Shapes</code>。</li><li><strong>小实验：系统拖放时怎样找接收的视图</strong> —— 结论：自上而下找登记过类型的视图，不问 <code>hitTest(_:)</code>，只跳过隐藏的。所以一个不接点击的透明视图放在最底层就能接收，上面自己接收拖放的控件仍然优先。证据：<code>Drop</code>；<code>-[NSView _hitTest:dragTypes:]</code> 的反汇编一致。</li><li><strong>小实验：透明视图放在哪</strong> —— 结论：放进窗口的框架视图（<code>contentView.superview</code>）里，换掉内容控制器也还在，没有警告；放进堆栈视图、滚动视图、分栏控制器的视图都不影响原有内容；放进普通 <code>NSSplitView</code> 会多出一栏。证据：<code>Places</code>。</li><li><strong>小实验：真的拖一次文件</strong> —— 做法：程序拖出一个文件，用模拟的鼠标移到透明视图上松开。结论：进入、落下、结束三步都收到，读到了文件。证据：<code>Rest</code>，<code>real drag</code>。</li><li><strong>小实验：按键动作要不要返回「处理了没有」</strong> —— 结论：「返回 <code>Bool</code>」和「不返回」两个重载并存时，多行闭包编译不过，所以只留一个签名，条件另给参数。证据：<code>Shapes</code>。</li></ul></li></ul>
+<ul><li><strong>现有机制</strong>：<ul><li><code>NSWindow.sheet</code>（<code>Sources/AppKitNavigation/Navigation/Sheet.swift</code>）能弹警告框，内容由闭包返回。<code>NSViewController</code> 只有 <code>present(…, style: .sheet)</code>，内容必须是视图控制器，挂不了警告框和面板。0005 删掉过 <code>NSViewController.sheet</code>，那个的内容是视图控制器，与 <code>present</code> 重复，而且不等视图出现；这里要的内容不同。</li><li><code>NSAlert(state:handler:)</code>（<code>Bindings/NSAlert.swift</code>）从 <code>AlertState</code> 建警告框，下游只有 PrivateSymbols 用；其余项目的模型里存的是自己的类型。</li><li><code>RunLoopWait</code>（<code>Internal/RunLoopWait.swift</code>）在主 run loop 每次要休息前检查一个条件，弹出层靠它等视图上屏。</li><li><code>observeRead(_:apply:)</code>（<code>Internal/ObservedRead.swift</code>）只订阅「读」的那一半，值变了再做动作。</li><li>视图「有焦点」的定义在 <code>Bindings/NSView.swift</code>：自己是第一响应者，或自己是正在编辑的文本框；焦点在子视图里不算。</li></ul></li><li><strong>AppKitPlus</strong>：有带闭包的警告框按钮 <code>NSAlertAction</code>，有视图用的 <code>NSDropInteraction</code>（靠替换类实现，窗口用不了）；没有按键命令，也没有随视图起停的任务。</li><li><strong>SwiftUI 的先例</strong>（macOS 27.2 SDK 的 <code>.swiftinterface</code>）：<ul><li><code>alert(error: Binding&lt;E?&gt;, actions:)</code>、<code>alert(_:item:actions:message:)</code>。</li><li><code>task(id:priority:_:)</code>、<code>onChange(of:initial:_:)</code>，动作有不带参数和收新旧两个值两种。</li><li><code>onCommand(_: Selector, perform:)</code>、<code>onDeleteCommand</code>、<code>onExitCommand</code>、<code>onMoveCommand</code>、<code>onSubmit</code>。</li><li><code>dropDestination(for:action:isTargeted:)</code>。</li></ul></li><li><strong>小实验</strong>（<code>/tmp/spikes/CommandsAndTasks</code>，一次性程序，没有分支；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论全部相同）：<ul><li><strong>小实验：不建子类能不能截到列表的按键</strong> —— 做法：<code>NSEvent</code> 的本地监视器先看一眼按键，再交给一个不在界面上的 <code>NSResponder</code> 用 <code>interpretKeyEvents(_:)</code> 翻译。结论：能，而且拿到的是编辑命令而不是键码：回车与小键盘 Enter 都是 <code>insertNewline:</code>，⌫ 是 <code>deleteBackward:</code>，⌦ 是 <code>deleteForward:</code>，Esc 是 <code>cancelOperation:</code>；⌥⌫、⌘⌫ 是别的命令，自动分开。监视器吞掉的回车不再触发窗口的默认按钮，放过的照旧触发。证据：<code>Keyboard</code> 1、2。</li><li><strong>小实验：文本框里行不行</strong> —— 结论：行，焦点在字段编辑器上，由它的 <code>currentEditor()</code> 认出文本框；吞掉的键不影响正在编辑的文字。输入法组字时回车也会翻译成 <code>insertNewline:</code>，所以有待定文字时必须放过。证据：<code>Keyboard</code> 3、4、6。</li><li><strong>小实验：哪些事件监视器看得到</strong> —— 结论：经 <code>NSApplication.sendEvent(_:)</code> 的都看得到，sheet 与 <code>runModal()</code> 里也一样；直接调用 <code>NSWindow.sendEvent(_:)</code> 或 <code>keyDown(with:)</code> 的看不到。证据：<code>Keyboard</code> 5、7，<code>Rest</code>。</li><li><strong>小实验：AppKit 什么时候说视图出现、消失</strong> —— 结论：<code>viewDidAppear</code> / <code>viewDidDisappear</code> 与「窗口的 <code>isVisible</code> 为真，而且视图和上级都没隐藏」完全一致；最小化、隐藏 App、隐藏上级视图都算消失，被别的窗口盖住、透明不算。SwiftUI 的 <code>task</code> 不同，只在视图移出层级时取消。证据：<code>Appearance</code> 20 步。</li><li><strong>小实验：警告框为什么挡住退出</strong> —— 结论：加过按钮的警告框，窗口的 <code>preventsApplicationTerminationWhenModal</code> 为真，作为 sheet 弹着时 AppKit 根本不问 <code>applicationShouldTerminate</code>；只有默认的「好」时，AppKit 自己会关掉它。设为假之后，AppKit 先以 <code>.abort</code> 收起警告框，再问 App。SwiftUI 的警告框弹着时本来就能退出。证据：<code>Alerts</code>、<code>Prevents</code>，<code>asked 0</code> 对 <code>asked 1</code>。</li><li><strong>小实验：阻塞式弹出时能不能退出</strong> —— 结论：<code>runModal()</code> 期间 ⌘Q 都没有反应，与上面那个开关无关，所以这次的改动只影响 sheet。证据：<code>ModalQuit</code>。</li><li><strong>小实验：危险按钮会不会默认响应回车</strong> —— 结论：不会，<code>hasDestructiveAction</code> 的按钮在显示时被 AppKit 去掉回车键，不用另外处理。证据：<code>Rest</code>，<code>shown ["Delete []", …]</code>。</li><li><strong>小实验：带恢复选项的错误</strong> —— 结论：<code>NSAlert(error:)</code> 按恢复选项建按钮，但点了什么都不做，要自己调用 <code>recoveryAttempter</code>。证据：<code>Alerts</code>。</li><li><strong>小实验：两个文字不同的错误相不相等</strong> —— 结论：转成 <code>NSError</code> 后相等，只比域和代码。所以换了错误要连描述一起比。证据：<code>Shapes</code>。</li><li><strong>小实验：系统拖放时怎样找接收的视图</strong> —— 结论：自上而下找登记过类型的视图，不问 <code>hitTest(_:)</code>，只跳过隐藏的。所以一个不接点击的透明视图放在最底层就能接收，上面自己接收拖放的控件仍然优先。证据：<code>Drop</code>；<code>-[NSView _hitTest:dragTypes:]</code> 的反汇编一致。</li><li><strong>小实验：透明视图放在哪</strong> —— 结论：放进窗口的框架视图（<code>contentView.superview</code>）里，换掉内容控制器也还在，没有警告；放进堆栈视图、滚动视图、分栏控制器的视图都不影响原有内容；放进普通 <code>NSSplitView</code> 会多出一栏。证据：<code>Places</code>。</li><li><strong>小实验：真的拖一次文件</strong> —— 做法：程序拖出一个文件，用模拟的鼠标移到透明视图上松开。结论：进入、落下、结束三步都收到，读到了文件。证据：<code>Rest</code>，<code>real drag</code>。</li><li><strong>小实验：按键动作要不要返回「处理了没有」</strong> —— 结论：「返回 <code>Bool</code>」和「不返回」两个重载并存时，多行闭包编译不过，所以只留一个签名，条件另给参数。证据：<code>Shapes</code>。</li></ul></li></ul>
 </div>
 </details>
 </section>
@@ -568,7 +578,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <details>
 <summary>1. 警告框</summary>
 <div class="details-body">
-<ul><li>标题、说明、样式照参数；没加按钮时有系统的「好」。</li><li>点按钮执行它的动作一次，再写回状态；取消键响应 Esc，危险键不响应回车。</li><li><code>alert(_:)</code> 在状态有值时弹出，按钮的动作交给闭包，关掉后写回 <code>nil</code>，<code>onDismiss</code> 恰好一次。</li><li><code>alert(error:)</code> 显示错误的描述；显示着时换成描述不同的错误，换一个警告框；相同的错误不重弹。</li><li>错误带恢复选项时，点哪个就执行哪个。</li><li>弹着时请求退出，警告框先收起、状态写回，App 被问到；App 自己建的警告框照旧。</li><li>视图控制器在 <code>viewDidLoad</code> 里挂的 sheet、警告框、面板，等视图上屏再弹；五种形状都能用；控制器释放时收起。</li></ul>
+<ul><li>标题、说明、样式照参数；没加按钮时有系统的「好」。</li><li>点按钮执行它的动作一次，再写回状态；取消键响应 Esc，危险键不响应回车。</li><li><code>alert(_:)</code> 在状态有值时弹出，按钮的动作交给闭包，关掉后写回 <code>nil</code>，<code>onDismiss</code> 恰好一次。</li><li><code>alert(error:)</code> 显示错误的描述；显示着时换成描述不同的错误，换一个警告框；相同的错误不重弹；警告框正在收起时来的新错误接着弹；描述每次都变的错误也关得掉，点按钮和退出都算。</li><li>错误带恢复选项时，点哪个就执行哪个。</li><li>弹着时请求退出，警告框先收起、状态写回，App 被问到；App 自己建的警告框照旧。</li><li>视图控制器在 <code>viewDidLoad</code> 里挂的 sheet、警告框、面板，等视图上屏再弹；五种形状都能用；控制器释放时收起。</li></ul>
 </div>
 </details>
 <details>
@@ -580,19 +590,19 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <details>
 <summary>3. 随界面起停的任务</summary>
 <div class="details-body">
-<ul><li>视图上屏才开始；已经在屏幕上的马上开始。不触发视图加载。</li><li>移出窗口、窗口关闭或收起、视图或上级隐藏时取消；回来重新开始。最小化也一样。</li><li>同一轮里移走又放回，任务不中断。</li><li><code>id</code> 变了取消旧的、开新的；<code>id</code> 相等不重开；离屏时变了，回来用新的。</li><li>动作运行期间宿主不释放，结束或取消后能释放；token 取消后任务取消、不再开始。</li></ul>
+<ul><li>视图上屏才开始；已经在屏幕上的马上开始。不触发视图加载。</li><li>移出窗口、窗口关闭或收起、视图或上级隐藏时取消；回来重新开始。最小化也一样。</li><li>同一轮里移走又放回，任务不中断。</li><li><code>id</code> 变了取消旧的、开新的；<code>id</code> 相等不重开；离屏时变了，或与离屏同时变了，回来用新的。</li><li>动作运行期间宿主不释放，结束或取消后能释放；token 取消后任务取消、不再开始。</li></ul>
 </div>
 </details>
 <details>
 <summary>4. 键盘命令</summary>
 <div class="details-body">
-<ul><li>表格有焦点时，回车和 Enter 执行 <code>.submit</code>，⌫ 和 ⌦ 执行 <code>.delete</code>，窗口的默认按钮不再响应；⌥⌫、⌘⌫ 不算。</li><li><code>isEnabled</code> 为假、焦点在别处、没有登记的命令，按键照常走。</li><li>单元格在编辑时，⌫ 删文字，不执行表格的 <code>.delete</code>。</li><li>文本框在编辑时执行它自己的命令，文字与光标不变；输入法有待定文字时放过。</li><li>同一命令再登记换掉前一个；token 取消后恢复原样；视图能释放。</li><li>sheet 和模态窗口里同样有效。</li></ul>
+<ul><li>表格有焦点时，回车和 Enter 执行 <code>.submit</code>，⌫ 和 ⌦ 执行 <code>.delete</code>，窗口的默认按钮不再响应；⌥⌫、⌘⌫ 不算。</li><li><code>isEnabled</code> 为假、焦点在别处、没有登记的命令，按键照常走。</li><li>单元格在编辑时，⌫ 删文字，不执行表格的 <code>.delete</code>；没有单元格视图的表格也一样。</li><li>文本框在编辑时执行它自己的命令，文字与光标不变；输入法有待定文字时放过。</li><li>同一命令再登记换掉前一个；token 取消后恢复原样；视图能释放。</li><li>sheet 和模态窗口里同样有效。</li></ul>
 </div>
 </details>
 <details>
 <summary>5. 文件拖放</summary>
 <div class="details-body">
-<ul><li>有收得下的文件才接受，数字是收下的个数，动作只拿到收下的。</li><li><code>isTargeted</code> 进入时为真，离开、落下、取消时为假，各一次。</li><li>松手时已经不收了，就不执行动作。</li><li>窗口弹着 sheet 时不接受；里面自己接收拖放的控件优先；不挡点击。</li><li>窗口换了内容控制器仍然有效；再登记换掉前一个，移除后不再接受。</li><li>加到会多出一栏的分栏视图上，报出来，不添加。</li></ul>
+<ul><li>有收得下的文件才接受，数字是收下的个数，动作只拿到收下的。</li><li><code>isTargeted</code> 进入时为真，离开、落下、取消时为假，各一次；途中按住的键让来源不允许落下时也变假，松开再变真。</li><li>松手时已经不收了，就不执行动作。</li><li>窗口弹着 sheet 时不接受；里面自己接收拖放的控件优先；不挡点击。</li><li>窗口换了内容控制器仍然有效；再登记换掉前一个，移除后不再接受；悬停途中移除会补一次 <code>isTargeted(false)</code>，窗口与控制器一起释放时不回调。</li><li>加到会多出一栏的分栏视图上，报出来，不添加。</li></ul>
 </div>
 </details>
 <details>
@@ -609,14 +619,26 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 </details>
 </section>
 <section id="results"><h2>实测结果</h2>
-<p>实现后填写。</p>
+<p>最终库代码：</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>环境</th><th>配置</th><th>XCTest</th><th>Swift Testing</th></tr></thead>
+<tbody>
+<tr><td>macOS 27.2.1（MacBook，<code>swift test</code>）</td><td>默认</td><td>291 条全过</td><td>164 条全过</td></tr>
+<tr><td>同上</td><td><code>AppKitPlus</code> 0.34.0</td><td>330 条全过</td><td>169 条全过</td></tr>
+<tr><td>macOS 26.6.2（虚拟机，跑本机编好的测试包）</td><td>默认</td><td>291 条全过</td><td>164 条全过</td></tr>
+<tr><td>同上</td><td><code>AppKitPlus</code> 0.29.0，只跑它专有的</td><td>39 条全过</td><td>6 条全过</td></tr>
+</tbody>
+</table>
+</div>
+<ul><li>Swift Testing 里各有 2 条原本就登记着的已知问题，不算失败。</li><li><code>SwiftNavigationTests</code> 在 macOS 27.2.1 上除 <code>ButtonStateTests.testAsyncAnimationWarning()</code> 外全过；那条在 <code>main</code> 上本来就失败，与令牌的改动无关。</li><li>示例 App（<code>CaseStudies</code>，macOS）用 <code>xcodebuild</code> 正式编译通过，新代码没有警告。</li><li>文档用 <code>docc convert</code> 转换：警告与 <code>main</code> 逐条相同。</li><li><strong>真实 App 里的端到端检查</strong>（用系统注入的真按键与真鼠标，macOS 26 与 27 结果相同）：回车、Enter、⌫、⌦ 执行登记的动作，⌥⌫ 与方向键照常；没有选中行时回车仍归默认按钮；文本框里 ↓ 与 Esc 执行动作而编辑不断；拖三个文件只收下两个 App；弹着警告框按 ⌘Q，警告框收起、状态写回、App 被问到；双击警告框按钮，动作只跑一次。</li><li>三个示例页用不显示窗口的小程序渲染成图片看过，内容正确。</li><li>与预期不符的发现：系统调用各个本地按键监视器的先后没有保证；只有默认「好」的警告框，AppKit 自己就不挡退出。</li><li>没能复现的：视图离屏的同一刻改了任务的 <code>id</code>，旧代码可能多启动一次。只补了判断，测试在旧代码上也通过。</li><li>没做的验证：macOS 14、15 没有环境，没测。</li></ul>
 </section>
 <section id="follow-ups"><h2>后续项</h2>
 <ul><li><strong>下游 App 改用新接口</strong>：等 fork 发版后逐个项目做，先列清单。Machina 的几个窗口控制器最合适。</li></ul>
 </section>
 <section id="log"><h2>决策日志</h2>
 <details>
-<summary>10 条，最近一条：Accepted</summary>
+<summary>14 条，最近一条：实现完成，待用户看过后收尾</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -632,6 +654,10 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <tr><td class="numeric">2026-12-27</td><td>命令的动作不返回「处理了没有」，条件另给 <code>isEnabled</code></td><td>两种返回类型的重载并存时，多行闭包编译不过</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>拖放用垫底的透明视图</td><td>否了替换类和接管窗口的委托：前者与 0012 冲突，后者会占用 App 的委托</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>Accepted</td><td>用户批准，开始实现；没用几步同时做、每步交给 subagent</td></tr>
+<tr><td class="numeric">2026-12-27</td><td><code>alert(_:action:)</code> 拆出一个给 <code>AlertState&lt;Never&gt;</code> 的</td><td><code>action</code> 有默认值时，尾随闭包会被当成 <code>onDismiss</code></td></tr>
+<tr><td class="numeric">2026-12-27</td><td><code>fileDropDestination</code> 的动作放在 <code>isTargeted</code> 前面</td><td>与 SwiftUI 相同，尾随闭包也不会配错</td></tr>
+<tr><td class="numeric">2026-12-27</td><td><code>ObserveToken.cancel()</code> 放开锁之后才调用 <code>onCancel</code></td><td>拖放正悬停时移除，会在取消里回调 App 的高亮闭包；否了只在拖放这一处延后回调，因为任何在取消里回调 App 的地方都会遇到</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>实现完成，待用户看过后收尾</td><td>不另写使用指南或实现说明：用法在文档注释、DocC 首页与示例页里；没有新术语</td></tr>
 </tbody>
 </table>
 </div>

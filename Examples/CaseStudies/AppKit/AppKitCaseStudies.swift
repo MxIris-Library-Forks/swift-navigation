@@ -11,6 +11,7 @@ extension CaseStudySection {
         pages: [
           CaseStudyPage(MinimalObservationViewController(), systemImage: "eye"),
           CaseStudyPage(AnimationsViewController(), systemImage: "sparkles"),
+          CaseStudyPage(TasksViewController(), systemImage: "arrow.triangle.2.circlepath"),
         ]
       ),
       Self(
@@ -23,6 +24,7 @@ extension CaseStudySection {
           CaseStudyPage(TableSelectionViewController(), systemImage: "tablecells"),
           CaseStudyPage(ListsViewController(), systemImage: "list.bullet"),
           CaseStudyPage(MenusViewController(), systemImage: "filemenu.and.selection"),
+          CaseStudyPage(KeyboardViewController(), systemImage: "keyboard"),
         ]
       ),
       Self(

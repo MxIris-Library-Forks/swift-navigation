@@ -242,11 +242,13 @@ public final class ObserveToken: Sendable, HashableObject {
   /// > immediately, but rather next time a change is detected by `observe` it will cease any future
   /// > observation.
   public func cancel() {
-    _isCancelled.withLock { isCancelled in
-      guard !isCancelled else { return }
+    let wasCancelled = _isCancelled.withLock { isCancelled in
       defer { isCancelled = true }
-      onCancel()
+      return isCancelled
     }
+    // NB: Outside of the lock, which can't be taken twice: what is taken apart here may call back
+    //     into code that looks at this token, or cancels it again.
+    if !wasCancelled { onCancel() }
   }
 
   /// Stores this observation token instance in the specified collection.

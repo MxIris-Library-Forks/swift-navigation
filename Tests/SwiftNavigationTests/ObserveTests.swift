@@ -30,5 +30,36 @@ class ObserveTests: XCTestCase {
       .store(in: &tokens)
       XCTAssertEqual(count, 2)
     }
+
+    // NB: On a thread of its own, so that a lock that is taken twice fails the test, rather than
+    //     keep it from ever ending.
+    func testTokenCanBeUsedWhileItIsBeingCancelled() {
+      let isDone = expectation(description: "The token was cancelled")
+      Thread {
+        let reference = TokenReference()
+        let token = ObserveToken {
+          reference.wasCancelled = reference.token?.isCancelled
+          reference.token?.cancel()
+          reference.cancelCount += 1
+        }
+        reference.token = token
+        token.cancel()
+        XCTAssertEqual(reference.wasCancelled, true)
+        XCTAssertEqual(reference.cancelCount, 1)
+        reference.token = nil
+        isDone.fulfill()
+      }
+      .start()
+      wait(for: [isDone], timeout: 5)
+    }
   #endif
 }
+
+#if !os(WASI)
+  /// Only used on one thread.
+  private final class TokenReference: @unchecked Sendable {
+    var token: ObserveToken?
+    var wasCancelled: Bool?
+    var cancelCount = 0
+  }
+#endif

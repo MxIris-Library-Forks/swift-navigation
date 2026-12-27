@@ -31,6 +31,8 @@
       host.window.windows(items: $items, id: \.id) { _ in NSWindowController() }
       host.window.sheet(item: $item) { _ in NSAlert() }
       host.window.sheet(item: $item, id: \.id) { _ in NSAlert() }
+      host.viewController.sheet(item: $item) { _ in NSAlert() }
+      host.viewController.sheet(item: $item, id: \.id) { _ in NSAlert() }
       host.view.popover(item: $item) { _ in NSViewController() }
       host.view.popover(item: $item, id: \.id) { _ in NSViewController() }
       host.viewController.present(item: $item, style: .sheet) { _ in NSViewController() }
@@ -53,6 +55,8 @@
 
       host.window.modal(item: $item) { $item in Self.makeAlert(for: $item) }
       host.window.sheet(item: $item, id: \.id) { $item in Self.makeAlert(for: $item) }
+      host.viewController.sheet(item: $item) { $item in Self.makeAlert(for: $item) }
+      host.viewController.sheet(item: $item, id: \.id) { $item in Self.makeAlert(for: $item) }
       host.window.window(item: $item) { $item in Self.makeWindowController(for: $item) }
       host.window.window(item: $item, id: \.id) { $item in Self.makeWindowController(for: $item) }
       host.window.windows(items: $items) { $item in Self.makeWindowController(for: $item) }

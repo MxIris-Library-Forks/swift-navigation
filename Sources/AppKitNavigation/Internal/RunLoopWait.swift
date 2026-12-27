@@ -84,6 +84,22 @@
       guard isViewLoaded, let window = view.window else { return false }
       return window.isVisible || window.isMiniaturized
     }
+
+    /// Whether the view controller's view has appeared, and not disappeared since, as AppKit sees
+    /// it.
+    ///
+    /// Never loads the view.
+    var appKitNavigationHasViewAppeared: Bool {
+      isViewLoaded && view.appKitNavigationHasAppeared
+    }
+  }
+
+  extension NSView {
+    /// Whether the view has appeared, and not disappeared since, in the sense of `viewDidAppear` and
+    /// `viewDidDisappear`: it is in a window that is on screen, and not hidden.
+    var appKitNavigationHasAppeared: Bool {
+      window?.isVisible == true && !isHiddenOrHasHiddenAncestor
+    }
   }
 
 #endif

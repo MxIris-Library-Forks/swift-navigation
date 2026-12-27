@@ -86,6 +86,11 @@
     case window
     case windows
     case windowFocus
+    case viewTask
+    case onChange
+    case command
+    case fileDropDestination
+    case windowFileDropDestination
 
     /// The controls whose bindings are in place, kept alive so that the token is cancelled while
     /// its control is still around.
@@ -203,6 +208,26 @@
         @UIBinding var isFocused = true
         let window = NSWindow()
         token = window.bind(focus: $isFocused)
+        control = window
+      case .viewTask:
+        let view = NSView()
+        token = view.task(id: { 0 }) {}
+        control = view
+      case .onChange:
+        let owner = NSObject()
+        token = owner.onChange(of: { 0 }) {}
+        control = owner
+      case .command:
+        let view = NSView()
+        token = view.onCommand(.submit) {}
+        control = view
+      case .fileDropDestination:
+        let view = NSView()
+        token = view.fileDropDestination { _ in }
+        control = view
+      case .windowFileDropDestination:
+        let window = NSWindow()
+        token = window.fileDropDestination { _ in }
         control = window
       }
       Self.boundControls.append(control)

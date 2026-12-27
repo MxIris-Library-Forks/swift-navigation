@@ -22,6 +22,19 @@ windows(items: $model.openNotes) { [unowned self] note in
 }
 ```
 
+An alert takes a line for each button, and shows what a model asks or what has failed. A view
+controller waits until its view is on screen, so all of this can be set up in `viewDidLoad`:
+
+```swift
+sheet(item: $model.deletionRequest) { [unowned self] request in
+  NSAlert(title: "Delete “\(request.name)”?", message: "This can't be undone.") { alert in
+    alert.addButton("Delete", role: .destructive) { [unowned self] in model.delete(request) }
+    alert.addButton("Cancel", role: .cancel)
+  }
+}
+alert(error: $model.error)
+```
+
 ### Lists and menus
 
 What a table, a collection view or a menu shows follows a model as well. Give a diffable data source
@@ -46,6 +59,35 @@ statusItem.menu = NSMenu { [unowned self] menu in
   let pauseItem = NSMenuItem(title: "Pause") { [unowned self] _ in model.pause() }
   pauseItem.bind(isEnabled: { [unowned self] in model.isPlaying })
   menu.addItem(pauseItem)
+}
+```
+
+### Tasks and changes
+
+A task runs while a view is on screen, and is cancelled when it no longer is. With an identifier, it
+also starts again whenever that has changed. An action for a changed value runs once per change:
+
+```swift
+task(id: { [unowned self] in model.query }) { [unowned self] in
+  await model.search()
+}
+
+onChange(of: { [unowned self] in model.document?.id }) { [unowned self] in
+  scrollToTop()
+}
+```
+
+### Keys and files
+
+Views run actions for the keys that stand for a command, such as Return or Delete, and take files
+that the user drops on them. Neither needs a subclass or a delegate:
+
+```swift
+tableView.onCommand(.submit) { [unowned self] in model.openSelection() }
+tableView.onCommand(.delete) { [unowned self] in model.removeSelection() }
+
+window.fileDropDestination(where: { $0.pathExtension == "trace" }) { [unowned self] urls in
+  model.open(urls)
 }
 ```
 
@@ -101,6 +143,7 @@ to something that can outlive the object, capture the object `weak` instead.
 - ``AppKit/NSView``
 - ``AppKit/NSTextField``
 - ``AppKitTextSelection``
+- ``AppKitCommand``
 - ``AppKit/NSButton``
 - ``AppKit/NSSwitch``
 - ``AppKit/NSSlider``

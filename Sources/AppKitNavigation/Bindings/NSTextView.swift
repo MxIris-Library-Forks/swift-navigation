@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 public import AppKit
+public import SwiftNavigation
 
 extension NSTextView {
     /// Establishes a two-way connection between a binding and the text view's text.
@@ -57,7 +58,113 @@ extension NSTextView {
         return token
     }
 
-    /// Removes the binding established with ``AppKit/NSTextView/bind(text:)``.
+    /// Shows the text that a closure returns, and follows it as it changes.
+    ///
+    /// Use this for text that the user reads and copies but doesn't edit, such as a report or a log:
+    ///
+    /// ```swift
+    /// reportTextView.isEditable = false
+    /// reportTextView.bind(text: { [unowned self] in model.report })
+    /// ```
+    ///
+    /// Only the part of the text that is different is replaced. So the text the user has selected
+    /// stays selected, the view stays where it is scrolled to, and it takes little to add a few lines
+    /// to a long text. If part of the selected text is replaced, the rest of it stays selected.
+    ///
+    /// To start at the top when the closure returns another text altogether, scroll there when what
+    /// the text is about changes, with ``ObjectiveC/NSObject/onChange(of:initial:_:)``. To have a log
+    /// stay at its end, bind ``AppKit/NSScrollView/bind(followsEnd:)`` of the scroll view as well.
+    ///
+    /// The text has the attributes of the text around it, and those of
+    /// `typingAttributes`, such as the text view's font, if there is none.
+    ///
+    /// A text view has one binding of its text at a time: this one replaces an earlier one, also one
+    /// that writes edits back.
+    ///
+    /// - Parameter text: A closure that returns the text.
+    /// - Returns: A cancel token.
+    @discardableResult
+    public func bind(text: @escaping () -> String) -> ObserveToken {
+        removeBinding(to: \NSTextView.string)
+        let token = observeRead {
+            text()
+        } apply: { [weak self] newText, _ in
+            guard let self, let textStorage, !hasMarkedText() else { return }
+            // NB: Compared with what is there, rather than with the previous text: something else may
+            //     have changed it.
+            guard
+                let replacement = TextReplacement(
+                    from: textStorage.mutableString, to: newText as NSString
+                )
+            else { return }
+            let replacedText = (newText as NSString).substring(with: replacement.newRange)
+            replaceText(replacement) {
+                if textStorage.length == 0 {
+                    // NB: With nothing to take them from, the text would have no attributes at all.
+                    textStorage.setAttributedString(
+                        NSAttributedString(string: replacedText, attributes: typingAttributes)
+                    )
+                } else {
+                    textStorage.replaceCharacters(in: replacement.range, with: replacedText)
+                }
+            }
+        }
+        observationTokens[\NSTextView.string] = token
+        return token
+    }
+
+    /// Shows the attributed text that a closure returns, and follows it as it changes.
+    ///
+    /// Works as ``AppKit/NSTextView/bind(text:)-(()->String)``. Text whose attributes are different
+    /// is replaced as well.
+    ///
+    /// - Parameter attributedText: A closure that returns the text with its attributes.
+    /// - Returns: A cancel token.
+    @discardableResult
+    public func bind(attributedText: @escaping () -> NSAttributedString) -> ObserveToken {
+        removeBinding(to: \NSTextView.string)
+        // NB: The text view is not asked for this one. It puts in other fonts where the given ones
+        //     have no characters, so what it has need not be equal to what it was given.
+        var shownText: NSAttributedString?
+        let token = observeRead {
+            attributedText()
+        } apply: { [weak self] newText, _ in
+            guard let self, let textStorage, !hasMarkedText() else { return }
+            let newText = NSAttributedString(attributedString: newText)
+            let oldText: NSAttributedString
+            if let shownText, textStorage.mutableString.isEqual(to: shownText.string) {
+                oldText = shownText
+            } else {
+                oldText = textStorage
+            }
+            defer { shownText = newText }
+            guard let replacement = TextReplacement(from: oldText, to: newText) else { return }
+            replaceText(replacement) {
+                textStorage.replaceCharacters(
+                    in: replacement.range,
+                    with: newText.attributedSubstring(from: replacement.newRange)
+                )
+            }
+        }
+        observationTokens[\NSTextView.string] = token
+        return token
+    }
+
+    /// Edits the text storage with `edit`, and keeps selected what was selected.
+    private func replaceText(_ replacement: TextReplacement, edit: () -> Void) {
+        let selectedRanges = selectedRanges.map {
+            NSValue(range: replacement.newLocation(of: $0.rangeValue))
+        }
+        edit()
+        // NB: AppKit moves the selection along with the text, but gives it up if the replaced text is
+        //     in the middle of it.
+        if self.selectedRanges != selectedRanges {
+            self.selectedRanges = selectedRanges
+        }
+    }
+
+    /// Removes the binding established with one of the `bind(text:)` methods or with
+    /// ``AppKit/NSTextView/bind(attributedText:)``. The text stays.
     public func unbindText() {
         removeBinding(to: \NSTextView.string)
     }

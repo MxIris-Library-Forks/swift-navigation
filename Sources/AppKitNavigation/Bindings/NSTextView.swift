@@ -14,7 +14,8 @@ extension NSTextView {
     /// composing text, nothing is written back until the composition ends.
     ///
     /// A change to the binding replaces the text only when it differs from what the text view
-    /// shows, and keeps the selection where it can. Changes that arrive while an input method is
+    /// shows, and keeps the selection where it can. The user can't undo their edits of the previous
+    /// text any more then. Changes that arrive while an input method is
     /// composing are skipped, so that the composition survives; the user's next edit writes the
     /// text view's text back.
     ///
@@ -35,6 +36,7 @@ extension NSTextView {
             guard textView.string != newText, !textView.hasMarkedText() else { return }
             let selectedRanges = textView.selectedRanges
             textView.string = newText
+            textView.forgetUndoableEdits()
             let length = (newText as NSString).length
             textView.selectedRanges = selectedRanges.map { selectedRange in
                 let range = selectedRange.rangeValue
@@ -75,14 +77,13 @@ extension NSTextView {
     /// the text is about changes, with `onChange(of:initial:_:)`. To have a log
     /// stay at its end, bind ``AppKit/NSScrollView/bind(followsEnd:)`` of the scroll view as well.
     ///
-    /// The text has the attributes of the text around it, and those of
-    /// `typingAttributes`, such as the text view's font, if there is none.
+    /// New text has the text view's `typingAttributes`, which follow its font and its color.
     ///
     /// A text view has one binding of its text at a time: this one replaces an earlier one, also one
     /// that writes edits back.
     ///
-    /// If the user can edit the text after all, the next change replaces what they have typed, and
-    /// changes that arrive while an input method is composing are skipped.
+    /// If the user can edit the text after all, the next change replaces what they have typed, which
+    /// can't be undone then, and changes that arrive while an input method is composing are skipped.
     ///
     /// - Parameter text: A closure that returns the text.
     /// - Returns: A cancel token.
@@ -100,16 +101,15 @@ extension NSTextView {
                     from: textStorage.mutableString, to: newText as NSString
                 )
             else { return }
-            let replacedText = (newText as NSString).substring(with: replacement.newRange)
+            // NB: Without attributes, the text would take over those of the character before it. It has
+            //     none in an empty text view, and a font for other characters where TextKit 1 has put
+            //     one in.
+            let replacedText = NSAttributedString(
+                string: (newText as NSString).substring(with: replacement.newRange),
+                attributes: typingAttributes
+            )
             replaceText(replacement) {
-                if textStorage.length == 0 {
-                    // NB: With nothing to take them from, the text would have no attributes at all.
-                    textStorage.setAttributedString(
-                        NSAttributedString(string: replacedText, attributes: typingAttributes)
-                    )
-                } else {
-                    textStorage.replaceCharacters(in: replacement.range, with: replacedText)
-                }
+                textStorage.replaceCharacters(in: replacement.range, with: replacedText)
             }
         }
         observationTokens[\NSTextView.string] = token
@@ -161,11 +161,22 @@ extension NSTextView {
         let place = Place(self)
         defer { place?.restore() }
         edit()
+        forgetUndoableEdits()
         // NB: AppKit moves the selection along with the text, but gives it up if the replaced text is
         //     in the middle of it.
         if self.selectedRanges != selectedRanges {
             self.selectedRanges = selectedRanges
         }
+    }
+
+    /// Takes back the offer to undo what the user has typed, after the text was replaced.
+    ///
+    /// The undo manager remembers edits by where they were. Undoing one that is beyond the end of the
+    /// present text raises an exception.
+    private func forgetUndoableEdits() {
+        guard let textStorage else { return }
+        // NB: Only these, since others in the window may use the same undo manager.
+        undoManager?.removeAllActions(withTarget: textStorage)
     }
 
     /// Where a text view that uses TextKit 2 is scrolled to.

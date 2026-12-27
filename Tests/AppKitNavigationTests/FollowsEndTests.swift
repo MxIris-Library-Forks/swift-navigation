@@ -186,6 +186,59 @@
       XCTAssertEqual(log.writes, [false, true])
     }
 
+    /// The value of the binding is part of something larger here, and the rest of that changes as the
+    /// app scrolls. The value is delivered again then, although it is the same.
+    @MainActor
+    func testScrollingWhileSomethingNextToTheValueChanges() throws {
+      let log = Log(lineCount: 200)
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.stateFollowsEndBinding)
+      settle()
+      let tableView = try XCTUnwrap(shown.scrollView.documentView as? NSTableView)
+
+      log.state.selection = 20
+      tableView.scrollRowToVisible(20)
+      let offset = shown.offset
+      settle()
+      XCTAssertEqual(shown.offset, offset)
+      XCTAssertFalse(log.state.followsEnd)
+
+      log.lineCount += 1
+      settle()
+      XCTAssertEqual(shown.offset, offset)
+    }
+
+    /// What comes into view was not laid out before, so its size changes because of the scrolling.
+    @MainActor
+    func testScrollingFarAwayToWhatHasNoSizeYet() throws {
+      for (kind, shown, log) in [
+        makeUnmeasured("table") { makeTable($0, automaticRowHeights: true) },
+        makeUnmeasured("text") { makeText($0) },
+      ] {
+        shown.scrollView.bind(followsEnd: log.followsEndBinding)
+        settle()
+        XCTAssertEqual(shown.gap, 0, kind)
+
+        if let tableView = shown.scrollView.documentView as? NSTableView {
+          tableView.scrollRowToVisible(700)
+        } else {
+          shown.scroll(by: -10_000)
+        }
+        settle()
+        settle()
+        XCTAssertEqual(log.writes, [false], kind)
+        XCTAssertGreaterThan(shown.gap, 1000, kind)
+      }
+    }
+
+    @MainActor
+    private func makeUnmeasured(
+      _ kind: String, _ make: (Log) -> ShownLog
+    ) -> (String, ShownLog, Log) {
+      let log = Log(lineCount: 3000)
+      return (kind, make(log), log)
+    }
+
     /// Every turn of the run loop has both: the user scrolls back a little, and a line is added.
     @MainActor
     func testScrollingAwayWhileTheDocumentGrows() {
@@ -400,6 +453,60 @@
     }
 
     @MainActor
+    func testChangingTheMindDuringTheAnimation() {
+      let log = Log(lineCount: 200)
+      log.followsEnd = false
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+
+      withAppKitAnimation(.linear(duration: 3)) { log.followsEnd = true }
+      XCTAssert(waitUntil { shown.offset > 0 })
+      log.followsEnd = false
+      settle()
+      log.followsEnd = true
+      settle()
+      XCTAssertEqual(shown.gap, 0)
+      XCTAssert(log.followsEnd)
+    }
+
+    @MainActor
+    func testEndingTheBindingStopsTheAnimation() {
+      let log = Log(lineCount: 200)
+      log.followsEnd = false
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+
+      withAppKitAnimation(.linear(duration: 1)) { log.followsEnd = true }
+      XCTAssert(waitUntil { shown.offset > 0 })
+      shown.scrollView.unbindFollowsEnd()
+      settle()
+      let offset = shown.offset
+      spinRunLoop(for: 1.2)
+      XCTAssertEqual(shown.offset, offset)
+    }
+
+    @MainActor
+    func testBindingAgainDuringTheAnimation() {
+      let log = Log(lineCount: 200)
+      log.followsEnd = false
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+
+      withAppKitAnimation(.linear(duration: 0.6)) { log.followsEnd = true }
+      XCTAssert(waitUntil { shown.offset > 0 })
+      log.writes = []
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+      XCTAssertEqual(shown.gap, 0)
+      spinRunLoop(for: 0.8)
+      XCTAssertEqual(shown.gap, 0)
+      XCTAssertEqual(log.writes, [])
+    }
+
+    @MainActor
     func testTheDocumentGrowsDuringTheAnimation() {
       let log = Log(lineCount: 200)
       log.followsEnd = false
@@ -585,9 +692,20 @@
       didSet { writes.append(followsEnd) }
     }
     @ObservationIgnored var writes: [Bool] = []
+    var state = State()
+
+    struct State {
+      var selection: Int?
+      var followsEnd = true
+    }
 
     init(lineCount: Int) {
       self.lineCount = lineCount
+    }
+
+    var stateFollowsEndBinding: UIBinding<Bool> {
+      @UIBindable var log = self
+      return $log.state.followsEnd
     }
 
     var followsEndBinding: UIBinding<Bool> {

@@ -83,6 +83,7 @@
     }
 
     func stop() {
+      stopAnimation()
       scrollViewObservers.forEach { $0.invalidate() }
       documentObserver?.invalidate()
       keyValueObservations.forEach { $0.invalidate() }
@@ -92,13 +93,17 @@
     /// Goes to the end and stays there, or stays where it is from now on.
     func setFollowsEnd(_ followsEnd: Bool, animation: AppKitAnimation?) {
       isNewValuePending.withLock { $0 = false }
-      if followsEnd != self.followsEnd {
-        self.followsEnd = followsEnd
-        if followsEnd {
-          scrollToEnd(animation: animation)
-        } else {
-          stopAnimation()
-        }
+      guard followsEnd != self.followsEnd else {
+        // NB: The value may be part of something larger that has changed. What has happened to the
+        //     scroll view meanwhile was not looked at yet.
+        scheduleCheck()
+        return
+      }
+      self.followsEnd = followsEnd
+      if followsEnd {
+        scrollToEnd(animation: animation)
+      } else {
+        stopAnimation()
       }
       // NB: A size that has changed in this turn of the run loop is still to be told from somebody
       //     scrolling.

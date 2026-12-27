@@ -125,6 +125,50 @@
       }
     }
 
+    /// The font has no such characters, so the text view puts others in for them. What comes after is
+    /// not to have those.
+    @MainActor
+    func testTextAfterCharactersFromAnotherFont() {
+      for textKit in TextKit.allCases {
+        let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        let model = Report("漢字")
+        let reader = makeReader(textKit)
+        reader.view.font = font
+        reader.view.bind(text: { model.text })
+        settle()
+
+        for text in ["漢字abc", "漢字abc😀", "漢字abc😀def"] {
+          model.text = text
+          settle()
+          let last = reader.view.textStorage?.attribute(
+            .font, at: (text as NSString).length - 1, effectiveRange: nil
+          )
+          if text.last?.isASCII == true {
+            XCTAssertEqual(last as? NSFont, font, "\(text), \(textKit)")
+          }
+        }
+      }
+    }
+
+    @MainActor
+    func testUndoAfterTheTextWasReplaced() {
+      for textKit in TextKit.allCases {
+        let model = Report("one two three")
+        let reader = makeReader(textKit)
+        reader.view.isEditable = true
+        reader.view.allowsUndo = true
+        reader.view.bind(text: { model.text })
+        settle()
+        reader.view.insertText(" typed", replacementRange: NSRange(location: 13, length: 0))
+        XCTAssertEqual(reader.view.undoManager?.canUndo, true)
+
+        model.text = "1"
+        settle()
+        reader.view.undoManager?.undo()
+        XCTAssertEqual(reader.view.string, "1", "\(textKit)")
+      }
+    }
+
     @MainActor
     func testAnEditOfTheTextIsTakenBackWithTheNextChange() {
       let model = Report("one two")

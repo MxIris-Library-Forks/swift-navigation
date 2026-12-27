@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 子页面、堆栈行与只读文本跟着状态走，停在末尾时跟着滚</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-appkit-content-rows-and-text.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary"><h2>摘要</h2>
+<p>让四样界面内容直接跟着状态走：一块区域里显示哪个子页面；堆栈视图里有哪些行；只读文本视图里的文字；滚动视图停在末尾时，新内容来了继续停在末尾，用户滚走就不再跟。留下的行、正在编辑的文字、选中和滚动位置都不丢。都是新增，现有调用不用改。</p>
+<div class="callout"><p class="callout-title">要你定</p><p>没有悬着的问题。下面两条是没问就采用的假设，不同意就说：</p><ul><li>换页时不替新页面要焦点：焦点原来在旧页面里的话，会落到窗口上，要的话用 <code>bind(focus:)</code>。</li><li>停在末尾只管竖直方向。</li></ul>
+</div>
+</section>
+<section id="motivation"><h2>动机</h2>
+<p>2026-12-27 重新搜了依赖本库的 11 个项目（范围与 0019 相同）。前几批落地后，还在手写、数量又集中的是这些：</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>手写的代码</th><th>数量</th><th>例子</th></tr></thead>
+<tbody>
+<tr><td>状态变了就移走旧的子控制器、装上新的、四边贴满</td><td>9 个文件，8 个在 Machina，几乎逐字相同</td><td><code>Machina/…/LaunchServicesHub/Library/LibraryBrowserViewController.swift:87</code>、<code>LogInspector/Main/LogSplitViewController.swift:86</code></td></tr>
+<tr><td>堆栈视图的行来自一个数组：整份重建，或自己按标识留住旧行</td><td>17 个文件</td><td><code>LogInspector/Query/QueryBarViewController.swift:103</code>、<code>HerdrSidecar/Sidecar/SidecarPanelContentView.swift:503</code></td></tr>
+<tr><td>其中自己先比一遍，与上次显示的相同就不动</td><td>11 个文件</td><td><code>swift-disassembler/…/DisassemblerReferencesViewController.swift:349</code></td></tr>
+<tr><td>其中给每一行加「与堆栈同宽」的约束</td><td>8 个文件</td><td><code>LaunchdHubAppKitUI/JobIssueListView.swift:33</code></td></tr>
+<tr><td>只读文本：先比较再赋值，有的还要存下、恢复滚动位置</td><td>10 个文件</td><td><code>CrashInspector/Reports/ReportDetailViewController.swift:112</code></td></tr>
+<tr><td>停在末尾时跟着新内容滚，用户滚走就停</td><td>4 个文件，每处几十行</td><td><code>MachXPCInspector/Calls/CallListViewController.swift:348</code>、<code>XCOrganizer/XcodeActions/CommandLineLogWindowController.swift:88</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>后两样不只是啰嗦，还容易写错：<code>textView.string = …</code> 每次都会丢掉用户的选中；「用户滚走了」要与内容变长、窗口缩放、动画途中区分开，4 处各有一套高度记录和标志位。</p>
+</section>
+<section id="proposal"><h2>提议方案</h2>
+<h3>子页面</h3>
+<p><code>NSViewController.bind(content:in:)</code>：闭包返回哪个控制器，就显示哪个；返回 <code>nil</code> 就空着。</p>
+<ul><li>只跟随闭包里读到的状态。返回的与现在显示的是同一个，就什么都不做，所以通常把各页面存成 <code>lazy var</code> 再返回。</li><li>新页面成为子控制器，视图贴满容器四边；不给 <code>in:</code> 就贴满自己的视图。它垫在容器里别的视图下面，加在容器上的覆盖层不会被挡住。</li><li>先移走旧的再加载新的：旧页面正在编辑的文字先提交，新页面读到的已经是新值。</li><li>在 <code>withAppKitAnimation</code> 里改状态，换页时淡入淡出。</li><li>一个容器同一时间一个绑定；几个容器可以各绑各的。</li></ul>
+<h3>堆栈视图的行</h3>
+<p><code>NSStackView.bind(items:content:update:)</code>，约定与列表的 <code>bind(items:)</code> 相同：</p>
+<ul><li>标识决定有哪些行、什么顺序。留下的行还是原来那个视图，焦点和正在输入的文字都在。</li><li><code>content</code> 为一个元素造视图。同一标识的元素不相等时：给了 <code>update</code> 就更新原来的视图，没给就重造那一行。</li><li><code>update</code> 在造好之后也调用一次，所以显示内容的代码只写在 <code>update</code> 里就够了，与 <code>NSViewRepresentable</code> 相同。</li><li>堆栈里可以有别的视图：默认排在绑定时已有的视图后面，<code>after:</code> 指定跟在哪个视图后面，所以「标题、各行、添加按钮」放在一个堆栈里就行。</li><li><code>stretches: true</code> 让每一行与堆栈同宽（横向的堆栈是同高），减去边距。</li><li>在 <code>withAppKitAnimation</code> 里改状态，其余的行滑到新位置，新的行淡入。</li></ul>
+<h3>只读文本</h3>
+<p><code>NSTextView.bind(text:)</code> 与 <code>bind(attributedText:)</code> 收闭包，单向：</p>
+<ul><li>只替换不同的那一段，所以选中、滚动位置都在，往长文本末尾加几行也便宜。</li><li>选中的范围落在被替换的那一段里时，裁到剩下的部分。</li><li>要换成另一份文档、从头看起的，用 <code>onChange(of:)</code> 在换的时候滚回顶部。</li></ul>
+<h3>停在末尾</h3>
+<p><code>NSScrollView.bind(followsEnd:)</code>，双向绑定一个 <code>Bool</code>：</p>
+<ul><li>为真时，内容变长、窗口缩放之后仍然停在末尾；设成真就滚到末尾，在 <code>withAppKitAnimation</code> 里带动画。</li><li>用户滚走就写回假，滚回末尾就写回真；代码里滚动、选中某行时滚过去，也一样算。</li><li>日志一直在长时，用触控板或滚动条往回滚一点就能停下。</li><li>表格、大纲、集合视图、文本视图都能用。</li></ul>
+<h3>非目标</h3>
+<ul><li><strong>用 <code>isHidden</code> 切换几个视图</strong>：<code>observe { a.isHidden = mode != .a }</code> 一行就够。藏起来的页面还会响应命令，要避免时用子页面。</li><li><strong>标签、图片这类单个属性</strong>：<code>observe { label.stringValue = model.title }</code> 一行就够，系统不会改回去。</li><li><strong>一个堆栈里几组行</strong>：各用一个堆栈，再套进外面的堆栈。</li><li><strong><code>NSGridView</code> 的行</strong>：下游没有内容会变的网格。</li><li><strong>记住、恢复滚动位置</strong>：与 0016 的结论相同，没有一处要把位置存进模型。</li><li><strong>按钮里开任务、运行时变灰</strong>：92 处都只有 <code>Task { await … }</code> 一行，变灰已有 <code>bind(isEnabled:)</code> 或 <code>observe</code>。</li><li><strong>空状态画面</strong>：AppKitPlus 的 <code>contentUnavailableConfiguration</code> 配一个 <code>observe {}</code> 就够。</li></ul>
+</section>
+<section id="architecture"><h2>架构图</h2>
+<ul class="legend"><li><i class="swatch swatch-added"></i>新增</li><li><i class="swatch swatch-changed"></i>修改</li><li><i class="swatch swatch-kept"></i>不变</li></ul>
+<div class="figure">
+<svg viewBox="0 0 1000 350" role="img" aria-label="What changes in AppKitNavigation">
+<rect class="group" x="10" y="10" width="480" height="330" rx="10"/><text class="group-label" x="22" y="30">Bindings/</text>
+<rect class="box-added" x="25" y="42" width="450" height="64" rx="6"/><text x="35" y="61">NSViewController.swift</text><text class="caption" x="35" y="79">bind(content:in:)</text><text class="caption" x="35" y="95">unbindContent(in:)</text>
+<rect class="box-added" x="25" y="114" width="450" height="64" rx="6"/><text x="35" y="133">NSStackView.swift</text><text class="caption" x="35" y="151">bind(items:after:stretches:content:update:)</text><text class="caption" x="35" y="167">StackItems: the view and the last item of each identifier</text>
+<rect class="box-changed" x="25" y="186" width="450" height="64" rx="6"/><text x="35" y="205">NSTextView.swift</text><text class="caption" x="35" y="223">+ bind(text: () -&gt; String)</text><text class="caption" x="35" y="239">+ bind(attributedText: () -&gt; NSAttributedString)</text>
+<rect class="box-added" x="25" y="258" width="450" height="64" rx="6"/><text x="35" y="277">NSScrollView.swift</text><text class="caption" x="35" y="295">bind(followsEnd:)</text><text class="caption" x="35" y="311">unbindFollowsEnd()</text>
+<rect class="group" x="560" y="10" width="430" height="330" rx="10"/><text class="group-label" x="572" y="30">Internal/</text>
+<rect class="box-kept" x="575" y="42" width="400" height="136" rx="6"/><text x="585" y="61">ObservedRead.swift</text><text class="caption" x="585" y="79">observeRead: follows only what is read,</text><text class="caption" x="585" y="95">and animates what is applied</text>
+<rect class="box-added" x="575" y="186" width="400" height="64" rx="6"/><text x="585" y="205">TextReplacement.swift</text><text class="caption" x="585" y="223">the part that differs,</text><text class="caption" x="585" y="239">and where a selection ends up</text>
+<rect class="box-added" x="575" y="258" width="400" height="64" rx="6"/><text x="585" y="277">EndFollower.swift</text><text class="caption" x="585" y="295">keeps a scroll view at its end,</text><text class="caption" x="585" y="311">and tells who moved it</text>
+<path class="arrow" d="M 475 74 L 575 74"/>
+<path class="arrow" d="M 475 146 L 575 146"/>
+<path class="arrow" d="M 475 204 L 520 204 L 520 164 L 575 164"/>
+<path class="arrow" d="M 475 232 L 575 232"/>
+<path class="arrow" d="M 475 290 L 575 290"/>
+</svg>
+</div>
+<p class="figure-caption">改了什么。</p>
+<div class="figure">
+<svg viewBox="0 0 1000 240" role="img" aria-label="Who moved the scroll view">
+<rect class="box-kept" x="10" y="20" width="280" height="48" rx="6"/><text x="20" y="39">Another size</text><text class="caption" x="20" y="57">of the document or the clip view</text>
+<rect class="box-added" x="360" y="20" width="280" height="48" rx="6"/><text x="370" y="39">followsEnd?</text><text class="caption" x="370" y="57">scroll to the end, once per turn</text>
+<path class="arrow" d="M 290 44 L 360 44"/>
+<rect class="box-kept" x="10" y="100" width="280" height="48" rx="6"/><text x="20" y="119">Another place</text><text class="caption" x="20" y="137">not by EndFollower itself</text>
+<rect class="box-added" x="360" y="100" width="280" height="48" rx="6"/><text x="370" y="119">At the end of the turn</text><text class="caption" x="370" y="137">did a size change?</text>
+<path class="arrow" d="M 290 124 L 360 124"/>
+<path class="arrow" d="M 500 68 L 500 100"/>
+<rect class="box-added" x="720" y="20" width="270" height="48" rx="6"/><text x="730" y="39">Content or window</text><text class="caption" x="730" y="57">followsEnd? to the end again</text>
+<path class="arrow" d="M 640 112 L 680 112 L 680 44 L 720 44"/>
+<text class="caption" x="686" y="90">yes</text>
+<rect class="box-added" x="720" y="100" width="270" height="48" rx="6"/><text x="730" y="119">Somebody scrolled</text><text class="caption" x="730" y="137">followsEnd = is the end in view</text>
+<path class="arrow" d="M 640 132 L 720 132"/>
+<text class="caption" x="660" y="150">no</text>
+<rect class="box-kept" x="10" y="180" width="280" height="48" rx="6"/><text x="20" y="199">Live scroll away from the end</text><text class="caption" x="20" y="217">trackpad or scroller</text>
+<rect class="box-added" x="360" y="180" width="630" height="48" rx="6"/><text x="370" y="199">followsEnd = false</text><text class="caption" x="370" y="217">at once, whatever changes size meanwhile</text>
+<path class="arrow" d="M 290 204 L 360 204"/>
+</svg>
+</div>
+<p class="figure-caption">滚动视图动了，是谁动的。</p>
+</section>
+<section id="interface"><h2>界面原型图</h2>
+<p>两个示例页都是新的，界面沿用现有示例页的 <code>FormSection</code> 与 <code>FormRow</code>。</p>
+<ul class="legend"><li><i class="swatch swatch-added"></i>新增</li></ul>
+<div class="figure">
+<svg viewBox="0 0 1000 390" role="img" aria-label="Pages and rows example page">
+<rect class="group" x="10" y="10" width="980" height="370" rx="10"/><text class="group-label" x="22" y="30">ContentViewController : XiblessViewController&lt;NSView&gt;</text>
+<text class="caption" x="25" y="54">A page for a state</text>
+<rect class="box-added" x="25" y="62" width="950" height="128" rx="6"/><rect class="box-added" x="40" y="72" width="920" height="28" rx="6"/><text class="caption" x="50" y="90">Page</text><text class="caption" x="520" y="90">pageControl : NSSegmentedControl · model.page</text>
+<rect class="box-added" x="40" y="108" width="920" height="70" rx="6"/><text x="50" y="127">pageContainer : NSView</text><text class="caption" x="50" y="145">bind(content:in:)</text><text class="caption" x="50" y="161">NotesPageViewController | ColorPageViewController | nothing</text>
+<text class="caption" x="25" y="212">A row for an element</text>
+<rect class="box-added" x="25" y="220" width="950" height="146" rx="6"/><text class="caption" x="40" y="240">rowStack : NSStackView · bind(items: model.conditions)</text>
+<rect class="box-added" x="40" y="250" width="920" height="28" rx="6"/><text class="caption" x="50" y="268">nameField : NSTextField</text><text class="caption" x="520" y="268">ConditionRowView  [Remove]</text>
+<rect class="box-added" x="40" y="284" width="920" height="28" rx="6"/><text class="caption" x="50" y="302">nameField : NSTextField</text><text class="caption" x="520" y="302">ConditionRowView  [Remove]</text>
+<rect class="box-added" x="40" y="318" width="920" height="28" rx="6"/><text class="caption" x="50" y="336">buttonRow</text><text class="caption" x="520" y="336">[Add]  [Reverse] animated</text>
+</svg>
+</div>
+<p class="figure-caption">「Pages and rows」示例页。</p>
+<div class="figure">
+<svg viewBox="0 0 1000 256" role="img" aria-label="Live text example page">
+<rect class="group" x="10" y="10" width="980" height="236" rx="10"/><text class="group-label" x="22" y="30">LogViewController : XiblessViewController&lt;NSView&gt;</text>
+<text class="caption" x="25" y="54">Log</text>
+<rect class="box-added" x="25" y="62" width="950" height="170" rx="6"/><rect class="box-added" x="40" y="72" width="920" height="28" rx="6"/><text class="caption" x="50" y="90">Follow the end</text><text class="caption" x="520" y="90">followSwitch : NSSwitch · model.followsEnd</text>
+<rect class="box-added" x="40" y="106" width="920" height="28" rx="6"/><text class="caption" x="50" y="124">Write lines</text><text class="caption" x="520" y="124">writeSwitch : NSSwitch · model.isWriting</text>
+<rect class="box-added" x="40" y="144" width="920" height="76" rx="6"/><text x="50" y="163">textView : NSTextView in scrollView : NSScrollView</text><text class="caption" x="50" y="181">bind(text: model.log)</text><text class="caption" x="50" y="197">bind(followsEnd: $model.followsEnd)</text>
+</svg>
+</div>
+<p class="figure-caption">「Live text」示例页。</p>
+<div class="tree">
+<ul><li><span class="node node-added">ContentViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span><ul><li><span class="node node-added">FormSection &quot;A page for a state&quot;</span><ul><li><span class="node node-added">FormRow &quot;Page&quot;</span><ul><li><span class="node node-added">pageControl <span class="type">: NSSegmentedControl</span></span><span class="note">value: model.page</span></li></ul></li><li><span class="node node-added">pageContainer <span class="type">: NSView</span></span><span class="note">bind(content:in:)</span><ul><li><span class="node node-added">NotesPageViewController <span class="type">: NSViewController</span></span><ul><li><span class="node node-added">notesField <span class="type">: NSTextField</span></span><span class="note">value: model.notes</span></li></ul></li><li><span class="node node-added">ColorPageViewController <span class="type">: NSViewController</span></span><ul><li><span class="node node-added">colorWell <span class="type">: NSColorWell</span></span><span class="note">value: model.color</span></li></ul></li></ul></li></ul></li><li><span class="node node-added">FormSection &quot;A row for an element&quot;</span><ul><li><span class="node node-added">rowStack <span class="type">: NSStackView</span></span><span class="note">bind(items: model.conditions)</span><ul><li><span class="node node-added">ConditionRowView <span class="type">: NSStackView</span></span><ul><li><span class="node node-added">nameField <span class="type">: NSTextField</span></span><span class="note">value: model.conditions[id].name</span></li><li><span class="node node-added">NSButton &quot;Remove&quot;</span><span class="note">model.remove(id)</span></li></ul></li><li><span class="node node-added">buttonRow <span class="type">: NSStackView</span></span><ul><li><span class="node node-added">NSButton &quot;Add&quot;</span><span class="note">model.addCondition()</span></li><li><span class="node node-added">NSButton &quot;Reverse&quot;</span><span class="note">model.reverse(), animated</span></li></ul></li></ul></li></ul></li></ul></li><li><span class="node node-added">LogViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span><ul><li><span class="node node-added">FormSection &quot;Log&quot;</span><ul><li><span class="node node-added">FormRow &quot;Follow the end&quot;</span><ul><li><span class="node node-added">followSwitch <span class="type">: NSSwitch</span></span><span class="note">value: model.followsEnd</span></li></ul></li><li><span class="node node-added">FormRow &quot;Write lines&quot;</span><ul><li><span class="node node-added">writeSwitch <span class="type">: NSSwitch</span></span><span class="note">value: model.isWriting</span></li></ul></li><li><span class="node node-added">scrollView <span class="type">: NSScrollView</span></span><span class="note">bind(followsEnd: model.followsEnd)</span><ul><li><span class="node node-added">textView <span class="type">: NSTextView</span></span><span class="note">bind(text: model.log)</span></li></ul></li></ul></li></ul></li></ul>
+</div>
+</section>
+<section id="map"><h2>改动地图</h2>
+<div class="table-wrap"><table><thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+<tbody>
+<tr><td><code>Bindings/NSViewController.swift</code> · <code>NSViewController</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(content:in:)</code>、<code>unbindContent(in:)</code></td><td>按状态换子页面</td><td class="numeric">1</td></tr>
+<tr><td><code>Bindings/NSStackView.swift</code> · <code>NSStackView</code>、<code>StackItems</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(items:…)</code> 两个重载、<code>unbindItems()</code>；记住每个标识的视图与上次的元素</td><td>行跟着数据走</td><td class="numeric">2</td></tr>
+<tr><td><code>Bindings/NSTextView.swift</code> · <code>NSTextView</code></td><td><span class="tag tag-changed">修改</span></td><td>加收闭包的 <code>bind(text:)</code>、<code>bind(attributedText:)</code></td><td>只读文本</td><td class="numeric">3</td></tr>
+<tr><td><code>Internal/TextReplacement.swift</code> · <code>TextReplacement</code></td><td><span class="tag tag-added">新增</span></td><td>找出两份文本不同的那一段，算出选中范围的新位置</td><td>不丢选中，不重排整份文本</td><td class="numeric">3</td></tr>
+<tr><td><code>Bindings/NSScrollView.swift</code> · <code>NSScrollView</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(followsEnd:)</code>、<code>unbindFollowsEnd()</code></td><td>停在末尾</td><td class="numeric">4</td></tr>
+<tr><td><code>Internal/EndFollower.swift</code> · <code>EndFollower</code></td><td><span class="tag tag-added">新增</span></td><td>监听尺寸与位置，滚到末尾，判断是不是用户滚走的</td><td>同上</td><td class="numeric">4</td></tr>
+<tr><td><code>ContentBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>换页、编辑、生命周期</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+<tr><td><code>StackItemsBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>增删挪、更新、位置、同宽</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
+<tr><td><code>ReadOnlyTextBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>选中、滚动、字体、属性</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
+<tr><td><code>FollowsEndTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>变长、缩放、滚走、滚回、动画</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
+<tr><td><code>OffMainThreadCancellationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新的 token 在后台线程取消不崩溃</td><td>各绑定的共同保证</td><td class="numeric">1–4</td></tr>
+<tr><td><code>AppKit+ContentViewController.swift</code> · <code>ContentViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Pages and rows」示例页</td><td>演示步骤 1、2</td><td class="numeric">5</td></tr>
+<tr><td><code>AppKit+LogViewController.swift</code> · <code>LogViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Live text」示例页</td><td>演示步骤 3、4</td><td class="numeric">5</td></tr>
+<tr><td><code>AppKitCaseStudies.swift</code>、<code>Examples/Examples.xcodeproj</code></td><td><span class="tag tag-changed">修改</span></td><td>登记两页</td><td>出现在侧边栏</td><td class="numeric">5</td></tr>
+<tr><td><code>Documentation.docc/AppKitNavigation.md</code></td><td><span class="tag tag-changed">修改</span></td><td>概述加一段，登记 <code>NSStackView</code>、<code>NSScrollView</code></td><td>新接口要能从首页找到</td><td class="numeric">5</td></tr>
+<tr><td><code>swift-navigation-bindings</code> skill（iCloud 的 <code>AgentInstructions/Global/Skills/</code>）</td><td><span class="tag tag-changed">修改</span></td><td>加一节，常见错误表加几行</td><td>写 App 的 agent 靠它选接口</td><td class="numeric">5</td></tr>
+</tbody></table></div></section>
+<section id="design"><h2>详细设计</h2>
+<details>
+<summary>公开接口</summary>
+<div class="details-body">
+<pre><code>extension NSViewController {
+  @discardableResult
+  public func bind(
+    content: @escaping () -&gt; NSViewController?, in container: NSView? = nil
+  ) -&gt; ObserveToken
+
+  public func unbindContent(in container: NSView? = nil)
+}
+
+extension NSStackView {
+  @discardableResult
+  public func bind&lt;Items: Collection, ItemView: NSView&gt;(
+    items: @escaping () -&gt; Items,
+    after precedingView: NSView? = nil,
+    stretches: Bool = false,
+    content: @escaping (_ item: Items.Element) -&gt; ItemView,
+    update: ((_ view: ItemView, _ item: Items.Element) -&gt; Void)? = nil
+  ) -&gt; ObserveToken where Items.Element: Identifiable &amp; Equatable
+
+  // The same with `id: KeyPath&lt;Items.Element, Identifier&gt;` after `items`, for other elements.
+
+  public func unbindItems()
+}
+
+extension NSTextView {
+  @discardableResult
+  public func bind(text: @escaping () -&gt; String) -&gt; ObserveToken
+
+  @discardableResult
+  public func bind(attributedText: @escaping () -&gt; NSAttributedString) -&gt; ObserveToken
+}
+
+extension NSScrollView {
+  @discardableResult
+  public func bind(followsEnd: UIBinding&lt;Bool&gt;) -&gt; ObserveToken
+
+  public func unbindFollowsEnd()
+}</code></pre>
+<p>用起来是这样：</p>
+<pre><code>bind(content: { [unowned self] in
+  switch model.section {
+  case .applications: applicationsViewController
+  case .duplicates: duplicatesViewController
+  }
+})
+
+conditionStack.bind(items: { [unowned self] in model.conditions }, after: levelButton) {
+  [unowned self] condition in ConditionView(viewModel: model, id: condition.id)
+} update: { view, condition in
+  view.show(condition)
+}
+
+textView.bind(text: { [unowned self] in model.report })
+textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)</code></pre>
+</div>
+</details>
+<details>
+<summary>子页面</summary>
+<div class="details-body">
+<ul><li>令牌存在容器上，按容器替换；<code>unbindContent(in:)</code> 停止跟随，正在显示的页面留着。再绑定同一个容器时，先前那个绑定的页面由新绑定接手：不是同一个就移走。</li><li>先 <code>view.removeFromSuperview()</code> 再 <code>removeFromParent()</code>，然后 <code>addChild</code>、加视图、激活四条约束。</li><li>动画：<code>apply</code> 里有动画时，给容器图层加 <code>CATransition(.fade)</code>，时长与曲线取自 <code>NSAnimationContext.current</code>。</li><li>分栏控制器、标签页控制器的子控制器由它们自己排布，在它们的视图上用时 <code>reportIssue</code>，不显示；给一个自己的容器就可以。</li></ul>
+</div>
+</details>
+<details>
+<summary>堆栈视图的行</summary>
+<div class="details-body">
+<ul><li><code>StackItems</code> 记三样：各标识的视图、上次的元素、排在前面的那个视图（弱引用）。每次更新拼出这一格（gravity area）里完整的视图列表，一次 <code>setViews(_:in:)</code>；列表没变就不调用。</li><li>行放在前面那个视图所在的格子里；堆栈是空的就放进第一格，与 <code>addArrangedSubview(_:)</code> 相同。前面那个视图后来被移走，就从原来第一行的位置接着排。</li><li>藏起来的行（<code>detachesHiddenViews</code>）仍然算在列表里，不会丢。</li><li><code>stretches</code> 的约束在视图进了堆栈之后加，宽度减去 <code>edgeInsets</code>；边距变了，下次更新时跟上。</li><li>动画：先把还没排的版排完，再在动画组里换行、排版；新的行从透明变为不透明。</li></ul>
+</div>
+</details>
+<details>
+<summary>只读文本</summary>
+<div class="details-body">
+<ul><li>纯文本与文本存储现在的内容比，所以可编辑的视图里用户改过的字，下次更新时会被换回来。带属性的文本与上次给的比；存储里的文字已经不同时，整份替换。</li><li>找不同：从两头各数相同的 UTF-16 单元，不切开代理对。一百万个字符约几毫秒，相等时更快。</li><li>替换后按改动前的范围算出选中的新位置，与 AppKit 自己挪的不同才设回去。</li><li>空的文本视图带上 <code>typingAttributes</code>；其余交给存储，沿用前面文字的属性。</li></ul>
+</div>
+</details>
+<details>
+<summary>停在末尾</summary>
+<div class="details-body">
+<ul><li>「在末尾」：文档的最后 2 点以内看得见。放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。</li><li>滚到末尾：重复到高度不再变为止，最多几次，因为自动行高的表格滚过去才量出行高。TextKit 1 先排完版；读 <code>layoutManager</code> 之前先看 <code>textLayoutManager</code>，否则会把 TextKit 2 的视图降级。</li><li>自己带动画滚动的途中不判断；这时用户用触控板滚走，照样算离开。</li><li><code>documentView</code> 换掉时重新挂上监听。</li><li>文档坐标不翻转时，末尾在最下面，也就是 <code>minY</code>。</li></ul>
+</div>
+</details>
+</section>
+<section id="research"><h2>调研</h2>
+<details>
+<summary>现有机制、先例与小实验</summary>
+<div class="details-body">
+<ul><li><strong>现有机制</strong>：<ul><li><code>observeRead(_:apply:)</code>（<code>Internal/ObservedRead.swift</code>）只订阅「读」的那一半，<code>withAppKitAnimation</code> 的动画会包住 <code>apply</code>。</li><li>列表的 <code>bind(items:)</code>（<code>Bindings/NSTableViewItems.swift</code>）已经定下约定：标识决定有哪些行、什么顺序；同一标识的元素不相等才刷新那一行；标识重复就报出来，只留第一个。</li><li><code>NSTextView.bind(text:)</code>（<code>Bindings/NSTextView.swift</code>）是双向的，整份赋值，再把选中范围裁剪回去。</li></ul></li><li><strong>AppKitPlus、UIFoundation</strong>：都没有这四样。空状态画面 AppKitPlus 已有（<code>contentUnavailableConfiguration</code>）。</li><li><strong>SwiftUI 的先例</strong>（macOS 27.2 SDK 的 <code>.swiftinterface</code>）：<code>ForEach(_:id:content:)</code>；<code>defaultScrollAnchor(_:for:)</code>，其中 <code>.sizeChanges</code> 就是「在末尾就一直在末尾」；<code>NSViewRepresentable</code> 把「造视图」和「更新视图」分成两步，造完接着更新一次。</li><li><strong>小实验</strong>（<code>/tmp/spikes/ContentAndScrolling</code>，一次性程序，没有分支；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同）：<ul><li><strong>小实验：移走正在编辑的页面会怎样</strong> —— 结论：AppKit 在移走之前先结束编辑，文字写进文本框、动作照发，这时视图还在窗口里；文本框拒绝结束编辑时照样移走，没提交的文字丢掉。焦点落到窗口上。所以不用自己先收尾。证据：<code>Pages</code> 1、3、6，<code>end editing a “X”, window true</code> 在 <code>willDisappear</code> 之前。</li><li><strong>小实验：先移走还是先装上</strong> —— 结论：先移走，新页面加载时旧页面的文字已经写回模型；先装上则相反。证据：<code>Pages</code> 1、4 的调用顺序。</li><li><strong>小实验：换页的淡入淡出</strong> —— 结论：给容器的图层加一个 <code>CATransition</code>，视图当场换好，画面在两者之间渐变，中途再换也不用收拾。<code>transition(from:to:options:)</code> 则在动画结束前两个页面都在，焦点还留在旧页面里。证据：<code>Fades</code> 2，截图中心的颜色由红渐变为蓝；<code>Pages</code> 5。</li><li><strong>小实验：<code>setViews(_:in:)</code> 换一批行时，留下的行会不会受影响</strong> —— 结论：不会。留下的、挪了位置的行，焦点、正在编辑的文字、选中、与堆栈之间的约束、自定义间距都还在。证据：<code>Stacks</code> 1、6、7。</li><li><strong>小实验：怎样让行与堆栈同宽</strong> —— 结论：<code>alignment = .width</code> 不行，标签反而靠到了右边；只能给每行加约束。证据：<code>Stacks</code> 5。</li><li><strong>小实验：行进出能不能带动画</strong> —— 结论：能。在允许隐式动画的动画组里换行、再排一次版，其余的行滑到新位置，堆栈的高度跟着变。用 <code>animator().isHidden</code> 则是等时间到了直接跳过去。证据：<code>Moves</code> 1、3。</li><li><strong>小实验：改文本怎样不丢选中</strong> —— 结论：<code>string =</code> 把选中挪到末尾；只改文本存储里不同的那一段，前后的选中都跟着走，滚动位置不动，也不发「文字变了」的通知。选中范围里面被改时会塌成一个点，要自己算回来。空的文本视图里直接往存储写字会丢字体，要带上 <code>typingAttributes</code>。证据：<code>Texts</code> 1–4。</li><li><strong>小实验：带属性的文本能不能与存储直接比</strong> —— 结论：不能。旧排版引擎（TextKit 1）会给缺字的地方换字体，存进去就不相等了，要留一份上次给的。证据：<code>Texts</code> 5。</li><li><strong>小实验：怎样分清用户在滚和内容变长</strong> —— 结论：比尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：<code>Follow</code>（当场判断，自动行高时停不到底并误判）对 <code>FollowTables</code>（延后判断，48 步全对）。</li><li><strong>小实验：日志一直在长，慢慢往上滚能不能脱开</strong> —— 结论：只看尺寸不行，尺寸每次都变；触控板和滚动条的滚动另有通知，往上滚了就当场算离开。证据：<code>Race</code>，每次滚 3 点、同时加一行，40 次，表格与两种排版引擎都能脱开。</li><li><strong>小实验：旧排版引擎滚到末尾</strong> —— 结论：没排完版就滚，内容高度会一行一行地涨，来回滚上千次；先让它排完版，一次到位。证据：<code>FollowSpeed</code>（2,514 次）对加上 <code>ensureLayout</code> 之后的 <code>Baseline</code>（40 行滚 40 次）。</li><li><strong>小实验：跟随的开销</strong> —— 结论：50,000 行的文本里每次加一行，连同滚到末尾，新排版引擎 2.2 毫秒，旧的 8.2 毫秒，与直接调用 <code>scrollToEndOfDocument(_:)</code> 相当（2.3 与 8.2 毫秒）。证据：<code>Baseline</code>。</li></ul></li></ul>
+</div>
+</details>
+</section>
+<section id="impact"><h2>影响</h2>
+<h3>源码兼容性（source compatibility）</h3>
+<p>纯新增，现有调用点不用改。<code>NSTextView.bind(text:)</code> 多了收闭包的重载，参数类型不同，不会混淆。</p>
+<h3>下游影响</h3>
+<ul><li>本仓库：<code>AppKitNavigation</code>、它的测试和 macOS 示例。</li><li>下游 App 改用新接口等 fork 发版后逐个项目做。</li></ul>
+<h3>文档与示例</h3>
+<p>发版说明要写：子页面、堆栈视图的行、只读文本、停在末尾四样。</p>
+</section>
+<section id="steps"><h2>落地步骤</h2>
+<details>
+<summary>1. 子页面</summary>
+<div class="details-body">
+<ul><li>显示闭包返回的控制器，贴满容器；状态变了换掉，返回 <code>nil</code> 就空着；返回同一个时不动，不重复调用出现与消失。</li><li>换下来的不再是子控制器，再换回来还是同一个视图。</li><li>旧页面正在编辑的文字先提交，再加载新页面。</li><li>新页面在容器其他子视图的下面。</li><li>新页面自己读到的状态变了，不会让外面再算一遍。</li><li>两个容器各显示各的；同一个容器再绑定，换掉前一个；取消后页面留着、不再跟随；控制器能释放。</li><li>带动画时容器有渐变，不带动画时没有。</li><li>用在分栏控制器自己的视图上，报出来，不显示。</li></ul>
+</div>
+</details>
+<details>
+<summary>2. 堆栈视图的行</summary>
+<div class="details-body">
+<ul><li>行的顺序与元素一致；增、删、挪之后，留下的还是原来的视图。</li><li>正在编辑的行，别的行增删、它自己挪位置，都不打断。</li><li>元素变了：有 <code>update</code> 时更新原视图，只更新那一个；没有时只重造那一行。</li><li><code>update</code> 在造好之后调用一次。</li><li>默认排在已有视图后面；<code>after:</code> 排在指定的视图后面；之后加进来的视图不会混到行中间。</li><li><code>stretches</code> 时与堆栈同宽，减去边距；横向时同高。</li><li>藏起来的行、自定义间距都保留；标识重复时报出来，只留第一个。</li><li>造视图时读到的状态不算订阅；再绑定换掉前一批行；取消后行留着；视图能释放。</li><li>带动画时，其余的行从旧位置滑过去。</li></ul>
+</div>
+</details>
+<details>
+<summary>3. 只读文本</summary>
+<div class="details-body">
+<ul><li>文字跟随状态；追加、改开头、改中间时，选中的文字和滚动位置不变。</li><li>选中的部分被改时，裁到剩下的。</li><li>空视图里的第一份文字用视图的字体与颜色，清空再填也一样。</li><li>不拆开表情符号；两份文本没有共同之处时整份替换。</li><li>带属性的文本：只变了属性也会更新，相同就不动。</li><li>不发文字变化的通知，不能撤销；<code>unbindText()</code> 停止跟随；与双向的绑定互相替换。</li></ul>
+</div>
+</details>
+<details>
+<summary>4. 停在末尾</summary>
+<div class="details-body">
+<ul><li>为真时，表格加行、文本加字、窗口缩放之后都在末尾；自动行高的表格、两种排版引擎都一样。</li><li>滚走写回假，之后内容变长不动；滚回末尾写回真。</li><li>内容一直变长的同时慢慢往回滚，能停下。</li><li>从模型设成真就滚到末尾；带动画时途中不写回假。</li><li>内容比可见区域短时一直为真；有内容边距时末尾不被挡住。</li><li>换了文档视图仍然有效；取消后不再滚动；视图能释放。</li></ul>
+</div>
+</details>
+<details>
+<summary>5. 示例与文档</summary>
+<div class="details-body">
+<ul><li>示例能编译；新接口在 DocC 首页能找到，生成时没有新的警告。</li></ul>
+</div>
+</details>
+<details>
+<summary>6. 整体验证</summary>
+<div class="details-body">
+<ul><li>macOS 27 与 26.6 上跑全部 AppKit 测试（默认与 <code>AppKitPlus</code> 两种配置）；示例 App 编译；示例页渲染成图片检查</li></ul>
+</div>
+</details>
+</section>
+<section id="results"><h2>实测结果</h2>
+<p>实现后填写。</p>
+</section>
+<section id="follow-ups"><h2>后续项</h2>
+<ul><li><strong>下游 App 改用新接口</strong>：等 fork 发版后逐个项目做，先列清单。Machina 的各个分栏内容与 XCOrganizer 的日志窗口最合适。</li></ul>
+</section>
+<section id="log"><h2>决策日志</h2>
+<details>
+<summary>7 条，最近一条：Accepted</summary>
+<div class="details-body">
+<div class="table-wrap">
+<table>
+<thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="numeric">2026-12-27</td><td>Created as Draft</td><td>用户要继续给 AppKitNavigation 加功能；计划内的后续项都在等发版，于是重新统计下游还在手写什么，排出四块</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>范围</td><td>用户选择四块放在一份提案里做；只读文本与停在末尾常一起用在日志窗口，分开做会返工</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>可选工序</td><td>用了做小实验，没用独立方案对比、带验收</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>换页的动画用图层渐变</td><td>否了 <code>transition(from:to:options:)</code>：动画结束前两个页面都在，焦点还留在旧页面里，中途再换要自己收拾</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>「是不是用户滚走的」等这一轮忙完再判断</td><td>否了收到通知当场判断：自动行高的表格会停不到底，还会误判</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>换页只收一个闭包</td><td>否了「值 + 造页面」两个闭包：9 处下游都把页面存着重复用，一个闭包就够</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>Accepted</td><td>用户批准，开始实现；没用几步同时做、每步交给 subagent</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

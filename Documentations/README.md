@@ -24,6 +24,7 @@
 - [0017-appkit-standalone-windows.md](Evolutions/0017-appkit-standalone-windows.md)：由状态打开和关闭独立窗口——单个窗口、数组里一项一个窗口，窗口的焦点也能绑定。
 - [0018-appkit-list-and-menu-contents.md](Evolutions/0018-appkit-list-and-menu-contents.md)：列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板。
 - [0019-appkit-alerts-tasks-and-commands.md](Evolutions/0019-appkit-alerts-tasks-and-commands.md)：由状态弹警告框，随界面起停的任务，列表与文本框的键盘命令，文件拖放。
+- [draft-appkit-content-rows-and-text.md](Evolutions/draft-appkit-content-rows-and-text.md)：子页面、堆栈视图的行、只读文本跟着状态走，滚动视图停在末尾时跟着新内容滚。
 
 ## Internal
 

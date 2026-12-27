@@ -72,7 +72,7 @@ extension NSTextView {
     /// to a long text. If part of the selected text is replaced, the rest of it stays selected.
     ///
     /// To start at the top when the closure returns another text altogether, scroll there when what
-    /// the text is about changes, with ``ObjectiveC/NSObject/onChange(of:initial:_:)``. To have a log
+    /// the text is about changes, with `onChange(of:initial:_:)`. To have a log
     /// stay at its end, bind ``AppKit/NSScrollView/bind(followsEnd:)`` of the scroll view as well.
     ///
     /// The text has the attributes of the text around it, and those of

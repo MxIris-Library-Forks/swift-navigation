@@ -46,7 +46,7 @@
   - **小实验：行进出能不能带动画** —— 结论：能。在允许隐式动画的动画组里换行、再排一次版，其余的行滑到新位置，堆栈的高度跟着变。用 `animator().isHidden` 则是等时间到了直接跳过去。证据：`Moves` 1、3。
   - **小实验：改文本怎样不丢选中** —— 结论：`string =` 把选中挪到末尾；只改文本存储里不同的那一段，前后的选中都跟着走，滚动位置不动，也不发「文字变了」的通知。选中范围里面被改时会塌成一个点，要自己算回来。空的文本视图里直接往存储写字会丢字体，要带上 `typingAttributes`。证据：`Texts` 1–4。
   - **小实验：带属性的文本能不能与存储直接比** —— 结论：不能。旧排版引擎（TextKit 1）会给缺字的地方换字体，存进去就不相等了，要留一份上次给的。证据：`Texts` 5。
-  - **小实验：怎样分清用户在滚和内容变长** —— 结论：比尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：`Follow`（当场判断，自动行高时停不到底并误判）对 `FollowTables`（延后判断，48 步全对）。
+  - **小实验：怎样分清用户在滚和内容变长** —— 结论：看尺寸。等这一轮 run loop 忙完再看，内容与可见区域的尺寸都没变过、位置却变了，就是有人滚的。当场判断会错：自动行高的表格滚过去才量出行高，途中自己挪位置。证据：`Follow`（当场判断，自动行高时停不到底并误判）对 `FollowTables`（延后判断，48 步全对）。
   - **小实验：日志一直在长，慢慢往上滚能不能脱开** —— 结论：只看尺寸不行，尺寸每次都变；触控板和滚动条的滚动另有通知，往上滚了就当场算离开。证据：`Race`，每次滚 3 点、同时加一行，40 次，表格与两种排版引擎都能脱开。
   - **小实验：旧排版引擎滚到末尾** —— 结论：没排完版就滚，内容高度会一行一行地涨，来回滚上千次；先让它排完版，一次到位。证据：`FollowSpeed`（2,514 次）对加上 `ensureLayout` 之后的 `Baseline`（40 行滚 40 次）。
   - **小实验：跟随的开销** —— 结论：50,000 行的文本里每次加一行，连同滚到末尾，新排版引擎 2.2 毫秒，旧的 8.2 毫秒，与直接调用 `scrollToEndOfDocument(_:)` 相当（2.3 与 8.2 毫秒）。证据：`Baseline`。
@@ -79,7 +79,7 @@
 `NSTextView.bind(text:)` 与 `bind(attributedText:)` 收闭包，单向：
 
 - 只替换不同的那一段，所以选中、滚动位置都在，往长文本末尾加几行也便宜。
-- 选中的范围落在被替换的那一段里时，裁到剩下的部分。
+- 选中的范围有一部分被替换时，裁到剩下的部分。
 - 要换成另一份文档、从头看起的，用 `onChange(of:)` 在换的时候滚回顶部。
 
 ### 停在末尾
@@ -162,8 +162,8 @@ clip view shows another place
 + -> not moved by EndFollower itself -> decide at the end of the turn
 
 at the end of the turn
-+   a size changed  -> content or window; followsEnd? scroll to the end again
-+   no size changed -> somebody scrolled; followsEnd = is the end in view
++   a size changed meanwhile  -> content or window; followsEnd? to the end again
++   no size changed           -> somebody scrolled; followsEnd = is the end in view
 
 live scroll (trackpad, scroller) away from the end
 + -> followsEnd = false, at once, whatever changes size meanwhile
@@ -318,11 +318,12 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 
 ### 停在末尾
 
-- 「在末尾」：文档的最后 2 点以内看得见。放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。
-- 滚到末尾：重复到高度不再变为止，最多几次，因为自动行高的表格滚过去才量出行高。TextKit 1 先排完版；读 `layoutManager` 之前先看 `textLayoutManager`，否则会把 TextKit 2 的视图降级。
-- 自己带动画滚动的途中不判断；这时用户用触控板滚走，照样算离开。
+- 末尾在哪由 `constrainBoundsRect(_:)` 说了算，边距和翻转的坐标都算在内。离它 2 点以内算「在末尾」；放宽到一两行的话，日志一直在长时，慢慢滚的人会被拉回去。
+- 「尺寸变过」记成一个标记，不比较前后的值：表格带动画时，高度在同一轮里会来回变，可能恰好变回原值。
+- 滚到末尾每轮一次，不强制表格马上排版：行高后来才量出来的，尺寸会再变一次，到时再滚；强制排版反而让动画途中来回跳。TextKit 1 先排完版；读 `layoutManager` 之前先看 `textLayoutManager`，否则会把 TextKit 2 的视图降级。
+- 自己带动画滚动的途中不判断，动画结束时再对一次。
+- 内容正在变长的同一刻，App 用代码滚到别处，会被拉回末尾；文档注释写明先把状态设成假。
 - `documentView` 换掉时重新挂上监听。
-- 文档坐标不翻转时，末尾在最下面，也就是 `minY`。
 
 ## 影响
 
@@ -365,7 +366,7 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 3. **只读文本** —— `NSTextView.swift`、`TextReplacement.swift` 与测试
    - 行为：
      - 文字跟随状态；追加、改开头、改中间时，选中的文字和滚动位置不变。
-     - 选中的部分被改时，裁到剩下的。
+     - 选中的范围有一部分被改时，裁到剩下的；整个圈住被改的那一段时，换进来的也算。
      - 空视图里的第一份文字用视图的字体与颜色，清空再填也一样。
      - 不拆开表情符号；两份文本没有共同之处时整份替换。
      - 带属性的文本：只变了属性也会更新，相同就不动。
@@ -401,3 +402,6 @@ textView.enclosingScrollView?.bind(followsEnd: $model.followsEnd)
 | 2026-12-27 | 「是不是用户滚走的」等这一轮忙完再判断 | 否了收到通知当场判断：自动行高的表格会停不到底，还会误判 |
 | 2026-12-27 | 换页只收一个闭包 | 否了「值 + 造页面」两个闭包：9 处下游都把页面存着重复用，一个闭包就够 |
 | 2026-12-27 | Accepted | 用户批准，开始实现；没用几步同时做、每步交给 subagent |
+| 2026-12-27 | 尺寸有没有变过用标记，不比较前后的值 | macOS 26 上，带动画的自动行高表格高度来回变，恰好变回原值时被误判成用户滚走 |
+| 2026-12-27 | 滚到末尾后不强制表格排版 | 带动画时会来回跳；等尺寸再变时补滚一次，结果相同 |
+| 2026-12-27 | 选中的范围把被替换的那一段整个圈住时，换进来的文字也算选中 | 只裁掉圈住一半的部分；整份文本被全选时，更新后仍是全选 |

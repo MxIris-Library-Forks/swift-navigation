@@ -91,6 +91,11 @@
     case command
     case fileDropDestination
     case windowFileDropDestination
+    case content
+    case stackItems
+    case readOnlyText
+    case readOnlyAttributedText
+    case followsEnd
 
     /// The controls whose bindings are in place, kept alive so that the token is cancelled while
     /// its control is still around.
@@ -229,6 +234,31 @@
         let window = NSWindow()
         token = window.fileDropDestination { _ in }
         control = window
+      case .content:
+        let viewController = NSViewController()
+        viewController.view = NSView()
+        let page = NSViewController()
+        page.view = NSView()
+        token = viewController.bind(content: { page })
+        control = viewController
+      case .stackItems:
+        let stackView = NSStackView()
+        token = stackView.bind(items: { [1, 2] }, id: \.self) { _ in NSView() }
+        control = stackView
+      case .readOnlyText:
+        let textView = NSTextView()
+        token = textView.bind(text: { "text" })
+        control = textView
+      case .readOnlyAttributedText:
+        let textView = NSTextView()
+        token = textView.bind(attributedText: { NSAttributedString(string: "text") })
+        control = textView
+      case .followsEnd:
+        @UIBinding var followsEnd = true
+        let scrollView = NSScrollView()
+        scrollView.documentView = NSView()
+        token = scrollView.bind(followsEnd: $followsEnd)
+        control = scrollView
       }
       Self.boundControls.append(control)
       return token

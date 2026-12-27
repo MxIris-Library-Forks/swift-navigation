@@ -25,6 +25,8 @@ extension CaseStudySection {
           CaseStudyPage(ListsViewController(), systemImage: "list.bullet"),
           CaseStudyPage(MenusViewController(), systemImage: "filemenu.and.selection"),
           CaseStudyPage(KeyboardViewController(), systemImage: "keyboard"),
+          CaseStudyPage(ContentViewController(), systemImage: "rectangle.split.1x2"),
+          CaseStudyPage(LogViewController(), systemImage: "text.append"),
         ]
       ),
       Self(

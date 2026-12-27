@@ -624,21 +624,21 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <table>
 <thead><tr><th>环境</th><th>配置</th><th>XCTest</th><th>Swift Testing</th></tr></thead>
 <tbody>
-<tr><td>macOS 27.2.1（MacBook，<code>swift test</code>）</td><td>默认</td><td>MACBOOK_DEFAULT</td><td>MACBOOK_DEFAULT_SWIFT</td></tr>
-<tr><td>同上</td><td><code>AppKitPlus</code></td><td>MACBOOK_PLUS</td><td>MACBOOK_PLUS_SWIFT</td></tr>
-<tr><td>macOS 26.6.2（虚拟机，跑本机编好的测试包）</td><td>默认</td><td>VM_DEFAULT</td><td>164 条全过</td></tr>
+<tr><td>macOS 27.2.1（MacBook，<code>swift test</code>）</td><td>默认</td><td>291 条全过</td><td>164 条全过</td></tr>
+<tr><td>同上</td><td><code>AppKitPlus</code> 0.34.0</td><td>330 条全过</td><td>169 条全过</td></tr>
+<tr><td>macOS 26.6.2（虚拟机，跑本机编好的测试包）</td><td>默认</td><td>291 条全过</td><td>164 条全过</td></tr>
 <tr><td>同上</td><td><code>AppKitPlus</code> 0.29.0，只跑它专有的</td><td>39 条全过</td><td>6 条全过</td></tr>
 </tbody>
 </table>
 </div>
-<ul><li>Swift Testing 里各有 2 条原本就登记着的已知问题，不算失败。</li><li>BUILDS</li><li>文档用 <code>docc convert</code> 转换：警告与 <code>main</code> 逐条相同。</li><li><strong>真实 App 里的端到端检查</strong>（用系统注入的真按键与真鼠标，macOS 26 与 27 结果相同）：回车、Enter、⌫、⌦ 执行登记的动作，⌥⌫ 与方向键照常；没有选中行时回车仍归默认按钮；文本框里 ↓ 与 Esc 执行动作而编辑不断；拖三个文件只收下两个 App；弹着警告框按 ⌘Q，警告框收起、状态写回、App 被问到；双击警告框按钮，动作只跑一次。</li><li>三个示例页用不显示窗口的小程序渲染成图片看过，内容正确。</li><li>与预期不符的发现：系统调用各个本地按键监视器的先后没有保证；只有默认「好」的警告框，AppKit 自己就不挡退出。</li><li>没能复现的：视图离屏的同一刻改了任务的 <code>id</code>，旧代码可能多启动一次。只补了判断，测试在旧代码上也通过。</li><li>没做的验证：macOS 14、15 没有环境，没测。</li></ul>
+<ul><li>Swift Testing 里各有 2 条原本就登记着的已知问题，不算失败。</li><li><code>SwiftNavigationTests</code> 在 macOS 27.2.1 上除 <code>ButtonStateTests.testAsyncAnimationWarning()</code> 外全过；那条在 <code>main</code> 上本来就失败，与令牌的改动无关。</li><li>示例 App（<code>CaseStudies</code>，macOS）用 <code>xcodebuild</code> 正式编译通过，新代码没有警告。</li><li>文档用 <code>docc convert</code> 转换：警告与 <code>main</code> 逐条相同。</li><li><strong>真实 App 里的端到端检查</strong>（用系统注入的真按键与真鼠标，macOS 26 与 27 结果相同）：回车、Enter、⌫、⌦ 执行登记的动作，⌥⌫ 与方向键照常；没有选中行时回车仍归默认按钮；文本框里 ↓ 与 Esc 执行动作而编辑不断；拖三个文件只收下两个 App；弹着警告框按 ⌘Q，警告框收起、状态写回、App 被问到；双击警告框按钮，动作只跑一次。</li><li>三个示例页用不显示窗口的小程序渲染成图片看过，内容正确。</li><li>与预期不符的发现：系统调用各个本地按键监视器的先后没有保证；只有默认「好」的警告框，AppKit 自己就不挡退出。</li><li>没能复现的：视图离屏的同一刻改了任务的 <code>id</code>，旧代码可能多启动一次。只补了判断，测试在旧代码上也通过。</li><li>没做的验证：macOS 14、15 没有环境，没测。</li></ul>
 </section>
 <section id="follow-ups"><h2>后续项</h2>
 <ul><li><strong>下游 App 改用新接口</strong>：等 fork 发版后逐个项目做，先列清单。Machina 的几个窗口控制器最合适。</li></ul>
 </section>
 <section id="log"><h2>决策日志</h2>
 <details>
-<summary>13 条，最近一条：<code>ObserveToken.cancel()</code> 放开锁之后才调用 <code>onCancel</code></summary>
+<summary>14 条，最近一条：实现完成，待用户看过后收尾</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -657,6 +657,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <tr><td class="numeric">2026-12-27</td><td><code>alert(_:action:)</code> 拆出一个给 <code>AlertState&lt;Never&gt;</code> 的</td><td><code>action</code> 有默认值时，尾随闭包会被当成 <code>onDismiss</code></td></tr>
 <tr><td class="numeric">2026-12-27</td><td><code>fileDropDestination</code> 的动作放在 <code>isTargeted</code> 前面</td><td>与 SwiftUI 相同，尾随闭包也不会配错</td></tr>
 <tr><td class="numeric">2026-12-27</td><td><code>ObserveToken.cancel()</code> 放开锁之后才调用 <code>onCancel</code></td><td>拖放正悬停时移除，会在取消里回调 App 的高亮闭包；否了只在拖放这一处延后回调，因为任何在取消里回调 App 的地方都会遇到</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>实现完成，待用户看过后收尾</td><td>不另写使用指南或实现说明：用法在文档注释、DocC 首页与示例页里；没有新术语</td></tr>
 </tbody>
 </table>
 </div>

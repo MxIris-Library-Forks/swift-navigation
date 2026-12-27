@@ -553,7 +553,8 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 | 同上 | `AppKitPlus` 0.29.0，只跑它专有的 | 39 条全过 | 6 条全过 |
 
 - Swift Testing 里各有 2 条原本就登记着的已知问题，不算失败。
-- BUILDS
+- `SwiftNavigationTests` 在 macOS 27.2.1 上除 `ButtonStateTests.testAsyncAnimationWarning()` 外全过；那条在 `main` 上本来就失败，与令牌的改动无关。
+- 示例 App（`CaseStudies`，macOS）用 `xcodebuild` 正式编译通过，新代码没有警告。
 - 文档用 `docc convert` 转换：警告与 `main` 逐条相同。
 - **真实 App 里的端到端检查**（用系统注入的真按键与真鼠标，macOS 26 与 27 结果相同）：回车、Enter、⌫、⌦ 执行登记的动作，⌥⌫ 与方向键照常；没有选中行时回车仍归默认按钮；文本框里 ↓ 与 Esc 执行动作而编辑不断；拖三个文件只收下两个 App；弹着警告框按 ⌘Q，警告框收起、状态写回、App 被问到；双击警告框按钮，动作只跑一次。
 - 三个示例页用不显示窗口的小程序渲染成图片看过，内容正确。
@@ -582,3 +583,4 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 | 2026-12-27 | `alert(_:action:)` 拆出一个给 `AlertState<Never>` 的 | `action` 有默认值时，尾随闭包会被当成 `onDismiss` |
 | 2026-12-27 | `fileDropDestination` 的动作放在 `isTargeted` 前面 | 与 SwiftUI 相同，尾随闭包也不会配错 |
 | 2026-12-27 | `ObserveToken.cancel()` 放开锁之后才调用 `onCancel` | 拖放正悬停时移除，会在取消里回调 App 的高亮闭包；否了只在拖放这一处延后回调，因为任何在取消里回调 App 的地方都会遇到 |
+| 2026-12-27 | 实现完成，待用户看过后收尾 | 不另写使用指南或实现说明：用法在文档注释、DocC 首页与示例页里；没有新术语 |

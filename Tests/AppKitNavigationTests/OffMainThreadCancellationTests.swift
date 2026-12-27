@@ -86,6 +86,8 @@
     case window
     case windows
     case windowFocus
+    case viewTask
+    case onChange
 
     /// The controls whose bindings are in place, kept alive so that the token is cancelled while
     /// its control is still around.
@@ -204,6 +206,14 @@
         let window = NSWindow()
         token = window.bind(focus: $isFocused)
         control = window
+      case .viewTask:
+        let view = NSView()
+        token = view.task(id: { 0 }) {}
+        control = view
+      case .onChange:
+        let owner = NSObject()
+        token = owner.onChange(of: { 0 }) {}
+        control = owner
       }
       Self.boundControls.append(control)
       return token

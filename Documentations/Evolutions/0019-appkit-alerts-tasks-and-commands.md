@@ -1,13 +1,13 @@
-# Draft - 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放
+# 0019 - 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-27
 - **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: [0005](0005-appkit-presentation-redesign.md)（弹出的生命周期层，警告框直接复用）；[0012](0012-appkit-remove-shim.md)（不替换系统方法，键盘与拖放照此办理）；[0016](0016-appkit-list-and-focus-bindings.md)（焦点的定义；它的非目标「按 Return 触发双击动作」在这里换了做法）；[0018](0018-appkit-list-and-menu-contents.md)（只订阅「读」那一半的 `observeRead`，本提案排在它之后）
-- **实现分支 / PR**: `appkit-alerts-tasks-and-commands`
-- **配套文档**: 待定
+- **实现分支 / PR**: `appkit-alerts-tasks-and-commands`，已合进 `main`
+- **配套文档**: 无（用法写在各方法的文档注释、DocC 首页与三个示例页）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -584,3 +584,4 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 | 2026-12-27 | `fileDropDestination` 的动作放在 `isTargeted` 前面 | 与 SwiftUI 相同，尾随闭包也不会配错 |
 | 2026-12-27 | `ObserveToken.cancel()` 放开锁之后才调用 `onCancel` | 拖放正悬停时移除，会在取消里回调 App 的高亮闭包；否了只在拖放这一处延后回调，因为任何在取消里回调 App 的地方都会遇到 |
 | 2026-12-27 | 实现完成，待用户看过后收尾 | 不另写使用指南或实现说明：用法在文档注释、DocC 首页与示例页里；没有新术语 |
+| 2026-12-27 | Implemented | 用户看过后验收，合进 `main` 并推送，取号 0019 |

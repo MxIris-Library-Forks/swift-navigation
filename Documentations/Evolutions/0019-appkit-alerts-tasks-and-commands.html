@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</title>
+<title>0019 - 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</h1>
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0019</span></p>
+  <h1><span class="proposal-number">0019</span> 由状态弹警告框，随界面起停的任务，键盘命令与文件拖放</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-appkit-alerts-tasks-and-commands.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0019-appkit-alerts-tasks-and-commands.md</code></dd></div>
   </dl>
 </header>
 
@@ -638,7 +638,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 </section>
 <section id="log"><h2>决策日志</h2>
 <details>
-<summary>14 条，最近一条：实现完成，待用户看过后收尾</summary>
+<summary>15 条，最近一条：Implemented</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -658,6 +658,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 <tr><td class="numeric">2026-12-27</td><td><code>fileDropDestination</code> 的动作放在 <code>isTargeted</code> 前面</td><td>与 SwiftUI 相同，尾随闭包也不会配错</td></tr>
 <tr><td class="numeric">2026-12-27</td><td><code>ObserveToken.cancel()</code> 放开锁之后才调用 <code>onCancel</code></td><td>拖放正悬停时移除，会在取消里回调 App 的高亮闭包；否了只在拖放这一处延后回调，因为任何在取消里回调 App 的地方都会遇到</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>实现完成，待用户看过后收尾</td><td>不另写使用指南或实现说明：用法在文档注释、DocC 首页与示例页里；没有新术语</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>Implemented</td><td>用户看过后验收，合进 <code>main</code> 并推送，取号 0019</td></tr>
 </tbody>
 </table>
 </div>

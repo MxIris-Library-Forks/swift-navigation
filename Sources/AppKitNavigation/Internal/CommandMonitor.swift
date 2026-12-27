@@ -55,8 +55,17 @@
     }
   }
 
-  /// Tells which commands a key stands for, according to the key bindings of the system and the
-  /// user.
+  /// Tells which commands a key stands for, such as `insertNewline:` for Return. It runs none of
+  /// them.
+  ///
+  /// Actions are registered for commands and not for key codes, because the key bindings of the
+  /// system, which the user can change, decide which key stands for which command. Comparing key
+  /// codes would miss some of that: Delete and Option-Delete, for one, are different commands.
+  ///
+  /// AppKit only does this translation inside the responder that a key has arrived at. So this is a
+  /// responder of its own that is in no window. It passes the key to `interpretKeyEvents(_:)`,
+  /// which calls `doCommand(by:)` with each command, and notes those down for ``CommandMonitor`` to
+  /// compare with the actions of the view that has focus.
   @MainActor
   private final class CommandInterpreter: NSResponder {
     private var commands: [Selector] = []
@@ -71,7 +80,8 @@
       commands.append(selector)
     }
 
-    // NB: What a key that is no command comes down to. The view gets the key itself.
+    // NB: What a key that is no command, such as a letter, comes down to. There is nothing to do
+    //     here, because the view still gets the key itself.
     override func insertText(_ insertString: Any) {}
   }
 

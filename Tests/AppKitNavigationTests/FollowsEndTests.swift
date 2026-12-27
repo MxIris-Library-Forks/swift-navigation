@@ -82,6 +82,23 @@
     }
 
     @MainActor
+    func testInsetsThatChangeLater() {
+      let log = Log(lineCount: 100)
+      let shown = makeTable(log)
+      shown.scrollView.automaticallyAdjustsContentInsets = false
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+
+      shown.scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)
+      settle()
+      XCTAssertEqual(shown.gap, 0)
+      shown.scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 10, right: 0)
+      settle()
+      XCTAssertEqual(shown.gap, 0)
+      XCTAssertEqual(log.writes, [])
+    }
+
+    @MainActor
     func testAShortDocumentIsAlwaysAtItsEnd() {
       let log = Log(lineCount: 2)
       let shown = makeTable(log)
@@ -193,7 +210,146 @@
       }
     }
 
+    /// The other way round, the end has to be followed again, or it moves away from the user.
+    @MainActor
+    func testScrollingBackWhileTheDocumentGrows() {
+      for shownKind in [ShownKind.table, .text] {
+        let log = Log(lineCount: 200)
+        let shown = make(shownKind, log)
+        shown.scrollView.bind(followsEnd: log.followsEndBinding)
+        settle()
+        shown.scroll(by: -100)
+        settle()
+        XCTAssertEqual(log.writes, [false], "\(shownKind)")
+
+        // NB: The document grows first, in the same turn of the run loop.
+        shown.scrollView.documentView?.postsFrameChangedNotifications = true
+        log.lineCount += 1
+        XCTAssert(waitUntil { shown.lineCount == log.lineCount })
+        shown.window.layoutIfNeeded()
+        shown.scroll(by: 1000)
+        NotificationCenter.default.post(
+          name: NSScrollView.didLiveScrollNotification, object: shown.scrollView
+        )
+        settle()
+        XCTAssertEqual(log.writes, [false, true], "\(shownKind)")
+        log.lineCount += 10
+        settle()
+        XCTAssertEqual(shown.gap, 0, "\(shownKind)")
+      }
+    }
+
+    /// A trackpad can take the scroll view beyond its end, from where it bounces back. That is the
+    /// same direction as scrolling away, and a line that is added meanwhile makes the end go further.
+    @MainActor
+    func testBouncingBackWhileTheDocumentGrows() {
+      let log = Log(lineCount: 200)
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+      let end = shown.offset
+      func userScrolls(to offset: CGFloat) {
+        shown.scrollView.contentView.scroll(to: NSPoint(x: 0, y: offset))
+        NotificationCenter.default.post(
+          name: NSScrollView.didLiveScrollNotification, object: shown.scrollView
+        )
+      }
+
+      NotificationCenter.default.post(
+        name: NSScrollView.willStartLiveScrollNotification, object: shown.scrollView
+      )
+      userScrolls(to: end + 20)
+      settle()
+      log.lineCount += 3
+      settle()
+      for offset in [end + 15, end + 6, end] {
+        userScrolls(to: offset)
+        settle()
+      }
+      XCTAssertEqual(log.writes, [])
+      NotificationCenter.default.post(
+        name: NSScrollView.didEndLiveScrollNotification, object: shown.scrollView
+      )
+      settle()
+      XCTAssertEqual(shown.gap, 0)
+      XCTAssertEqual(log.writes, [])
+
+      // NB: The next time, the same way back is meant.
+      let newEnd = shown.offset
+      userScrolls(to: newEnd - 5)
+      settle()
+      XCTAssertEqual(log.writes, [false])
+    }
+
+    @MainActor
+    func testScrollingSidewaysDoesNotCount() {
+      let log = Log(lineCount: 0)
+      let window = makeWindow(width: 200, height: 100)
+      let scrollView = NSScrollView()
+      scrollView.documentView = FlippedView(frame: NSRect(x: 0, y: 0, width: 1000, height: 1000))
+      window.contentView = scrollView
+      window.orderFront(nil)
+      scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+      log.followsEnd = false
+      settle()
+      log.writes = []
+
+      let offset = scrollView.contentView.bounds.minY
+      scrollView.contentView.scroll(to: NSPoint(x: 50, y: offset))
+      settle()
+
+      XCTAssertEqual(scrollView.contentView.bounds.minX, 50)
+      XCTAssertEqual(log.writes, [])
+    }
+
     // MARK: - Setting the binding
+
+    /// The new line reaches the scroll view before the new value of the binding does.
+    @MainActor
+    func testTheBindingIsSetAsTheDocumentGrows() throws {
+      let log = Log(lineCount: 200)
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+
+      log.lineCount += 1
+      log.followsEnd = false
+      settle()
+      XCTAssertEqual(log.writes, [false])
+
+      log.followsEnd = true
+      settle()
+      log.lineCount += 1
+      log.followsEnd = false
+      let tableView = try XCTUnwrap(shown.scrollView.documentView as? NSTableView)
+      tableView.scrollRowToVisible(20)
+      let offset = shown.offset
+      settle()
+      XCTAssertEqual(shown.offset, offset)
+      XCTAssertEqual(log.writes, [false, true, false])
+    }
+
+    @MainActor
+    func testSettingTheBindingToFalseStopsTheAnimation() {
+      let log = Log(lineCount: 200)
+      log.followsEnd = false
+      let shown = makeTable(log)
+      shown.scrollView.bind(followsEnd: log.followsEndBinding)
+      settle()
+
+      withAppKitAnimation(.linear(duration: 1)) { log.followsEnd = true }
+      XCTAssert(waitUntil { shown.offset > 0 })
+      log.followsEnd = false
+      settle()
+      let offset = shown.offset
+      log.writes = []
+      spinRunLoop(for: 1.2)
+
+      XCTAssertEqual(shown.offset, offset)
+      XCTAssertGreaterThan(shown.gap, 100)
+      XCTAssertEqual(log.writes, [])
+    }
 
     @MainActor
     func testSettingTheBindingScrollsToTheEnd() {
@@ -406,6 +562,10 @@
 
     var rowCount: Int {
       (scrollView.documentView as? NSTableView)?.numberOfRows ?? 0
+    }
+
+    var lineCount: Int {
+      (scrollView.documentView as? NSTextView)?.string.split(separator: "\n").count ?? rowCount
     }
 
     func scroll(by distance: CGFloat) {

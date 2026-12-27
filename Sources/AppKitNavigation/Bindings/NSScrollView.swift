@@ -20,8 +20,8 @@
     /// When the user scrolls away from the end, `false` is written to the binding, and the scroll
     /// view stays where it is from then on. When they scroll to the end again, `true` is written. The
     /// same goes for scrolling by code, such as to a row that has been selected. If the document may
-    /// grow at the same moment, set the value to `false` before you scroll by code, or the end is
-    /// brought back.
+    /// grow at the same moment, set the value to `false` yourself as you scroll by code, or the end
+    /// is brought back.
     ///
     /// The document view can be a table, a collection view, a text view, or any other view whose
     /// frame grows with its content. Only the vertical direction counts.
@@ -36,8 +36,11 @@
       unbindFollowsEnd()
       let follower = EndFollower(self)
       follower.onChange = { followsEnd.wrappedValue = $0 }
+      let isNewValuePending = follower.isNewValuePending
       let bindingToken = observeRead {
         followsEnd.wrappedValue
+      } willChange: {
+        isNewValuePending.withLock { $0 = true }
       } apply: { [weak follower] newValue, transaction in
         // NB: As with other bindings, the transaction of the binding itself counts if the change
         //     came without one.

@@ -81,6 +81,9 @@ extension NSTextView {
     /// A text view has one binding of its text at a time: this one replaces an earlier one, also one
     /// that writes edits back.
     ///
+    /// If the user can edit the text after all, the next change replaces what they have typed, and
+    /// changes that arrive while an input method is composing are skipped.
+    ///
     /// - Parameter text: A closure that returns the text.
     /// - Returns: A cancel token.
     @discardableResult
@@ -150,16 +153,75 @@ extension NSTextView {
         return token
     }
 
-    /// Edits the text storage with `edit`, and keeps selected what was selected.
+    /// Edits the text storage with `edit`, and keeps the selection and the place.
     private func replaceText(_ replacement: TextReplacement, edit: () -> Void) {
         let selectedRanges = selectedRanges.map {
             NSValue(range: replacement.newLocation(of: $0.rangeValue))
         }
+        let place = Place(self)
+        defer { place?.restore() }
         edit()
         // NB: AppKit moves the selection along with the text, but gives it up if the replaced text is
         //     in the middle of it.
         if self.selectedRanges != selectedRanges {
             self.selectedRanges = selectedRanges
+        }
+    }
+
+    /// Where a text view that uses TextKit 2 is scrolled to.
+    ///
+    /// Such a text view only lays out what is in view, and goes by estimates for the rest. After the
+    /// text has grown while the user scrolls back in it, the estimate can be no higher than the window
+    /// for a moment. Then the scroll view goes to the top, and stays there. Any text view does that,
+    /// whoever adds to its text; measured on macOS 26.6 and 27.2.
+    @MainActor
+    private struct Place {
+        private let textView: NSTextView
+        private let scrollView: NSScrollView
+        private let origin: NSPoint
+        /// Where the text in view starts.
+        private let location: Int
+
+        init?(_ textView: NSTextView) {
+            guard textView.window != nil,
+                let textLayoutManager = textView.textLayoutManager,
+                let scrollView = textView.enclosingScrollView, scrollView.documentView === textView,
+                let viewportRange = textLayoutManager.textViewportLayoutController.viewportRange
+            else { return nil }
+            self.textView = textView
+            self.scrollView = scrollView
+            origin = scrollView.contentView.bounds.origin
+            location = textLayoutManager.offset(
+                from: textLayoutManager.documentRange.location, to: viewportRange.location
+            )
+        }
+
+        func restore() {
+            // NB: Would happen at the end of this turn of the run loop anyway.
+            textView.layoutSubtreeIfNeeded()
+            let clipView = scrollView.contentView
+            guard clipView.bounds.minY < origin.y - 1,
+                let textLayoutManager = textView.textLayoutManager
+            else { return }
+            // NB: With the text from there to the end laid out, the height is right. In a log, that
+            //     is not much.
+            let documentRange = textLayoutManager.documentRange
+            let length = textView.textStorage?.length ?? 0
+            let start = textLayoutManager.location(
+                documentRange.location, offsetBy: min(location, length)
+            )
+            if let range = NSTextRange(
+                location: start ?? documentRange.location, end: documentRange.endLocation
+            ) {
+                textLayoutManager.ensureLayout(for: range)
+            }
+            textView.needsLayout = true
+            textView.layoutSubtreeIfNeeded()
+            let bounds = clipView.constrainBoundsRect(
+                NSRect(origin: origin, size: clipView.bounds.size)
+            )
+            clipView.scroll(to: bounds.origin)
+            scrollView.reflectScrolledClipView(clipView)
         }
     }
 

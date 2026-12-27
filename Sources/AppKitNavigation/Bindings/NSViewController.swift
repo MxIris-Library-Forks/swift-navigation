@@ -39,8 +39,8 @@
     /// it, such as a banner, stays there. When the state changes inside
     /// ``withAppKitAnimation(_:_:completion:)``, one page fades into the next.
     ///
-    /// Each container has one binding at a time. Binding its content again replaces the previous
-    /// binding, and its page. A split view controller and a tab view controller look after their
+    /// A view controller has one binding at a time for each container. Binding the content of the same
+    /// container again replaces the previous binding, and its page. A split view controller and a tab view controller look after their
     /// children themselves, so do not use this method on them, but on one of their children.
     ///
     /// - Parameters:

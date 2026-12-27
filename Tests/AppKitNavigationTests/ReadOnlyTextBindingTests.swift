@@ -34,6 +34,44 @@
       }
     }
 
+    /// After a text has grown while the user scrolls back in it with a trackpad, TextKit 2 may take it
+    /// for as high as the window for a moment. The scroll view goes to the top then, and stays there.
+    ///
+    /// That takes real events, which a test can't send, so this text view does the same on purpose.
+    @MainActor
+    func testThePlaceStaysWhenTheTextViewCollapses() {
+      let model = Report(lines(0..<300))
+      let window = makeWindow(width: 400, height: 300)
+      let scrollView = NSScrollView()
+      let textView = CollapsingTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+      textView.isVerticallyResizable = true
+      textView.maxSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
+      scrollView.documentView = textView
+      window.contentView = scrollView
+      window.orderFront(nil)
+      XCTAssertNotNil(textView.textLayoutManager)
+      textView.bind(text: { model.text })
+      settle()
+      let reader = Reader(scrollView: scrollView)
+      reader.scroll(to: 2000)
+      settle()
+
+      textView.collapseCount = 1
+      model.text += "appended\n"
+      settle()
+      XCTAssertEqual(textView.collapseCount, 0)
+      XCTAssertGreaterThan(textView.frame.height, 3000)
+      XCTAssertEqual(reader.offset, 2000)
+
+      // NB: This is no reason to go to the end of a text that got shorter, or to stay beyond it.
+      model.text = lines(0..<100)
+      settle()
+      let clipView = scrollView.contentView
+      XCTAssertEqual(
+        clipView.bounds.maxY, textView.frame.maxY + clipView.contentInsets.bottom, accuracy: 1
+      )
+    }
+
     @MainActor
     func testWhatIsLeftOfTheSelectionStaysSelected() {
       for textKit in TextKit.allCases {
@@ -302,6 +340,18 @@
 
     func color(at location: Int) -> NSColor? {
       view.textStorage?.attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor
+    }
+  }
+
+  /// A text view that is as high as the window after a layout, as many times as it is told to.
+  private final class CollapsingTextView: NSTextView {
+    var collapseCount = 0
+
+    override func layout() {
+      super.layout()
+      guard collapseCount > 0 else { return }
+      collapseCount -= 1
+      setFrameSize(NSSize(width: frame.width, height: 300))
     }
   }
 

@@ -197,6 +197,22 @@
     }
 
     @MainActor
+    func testTheirPlaceIsKeptWhileThereAreNoViews() {
+      let model = ConditionList(["a"])
+      let stack = makeStack(["first", "second", "button"])
+      stack.view.bind(items: { model.conditions }, after: stack.view.arrangedSubviews[1]) {
+        ConditionView($0)
+      }
+      model.conditions = []
+      settle()
+      stack.view.arrangedSubviews[1].removeFromSuperview()
+
+      model.conditions = [Condition("b")]
+      settle()
+      XCTAssertEqual(stack.titles, ["first", "b", "button"])
+    }
+
+    @MainActor
     func testViewsJoinTheGravityAreaOfThePrecedingView() {
       let model = ConditionList(["a"])
       let stack = makeStack()
@@ -250,6 +266,30 @@
       settle()
       stack.window.layoutIfNeeded()
       XCTAssertEqual(stack.view.arrangedSubviews.map(\.alignmentWidth), [280, 280, 280])
+    }
+
+    /// The stack takes such a view out of the view hierarchy, where it can't be constrained to it.
+    @MainActor
+    func testAViewThatIsNotInTheStackAtTheMoment() {
+      let model = ConditionList(["a", "b"])
+      let stack = makeStack()
+      stack.view.detachesHiddenViews = false
+      stack.view.bind(items: { model.conditions }, stretches: true) {
+        NSTextField(labelWithString: $0.title)
+      }
+      let view = stack.view.arrangedSubviews[0]
+      stack.view.setVisibilityPriority(.notVisible, for: view)
+      stack.window.layoutIfNeeded()
+
+      model.conditions.append(Condition("c"))
+      settle()
+      XCTAssertEqual(stack.titles, ["a", "b", "c"])
+
+      stack.view.setVisibilityPriority(.mustHold, for: view)
+      model.conditions.removeLast()
+      settle()
+      stack.window.layoutIfNeeded()
+      XCTAssertEqual(view.alignmentWidth, 300)
     }
 
     @MainActor
@@ -347,6 +387,31 @@
       XCTAssert(!stack.view.arrangedSubviews.filter { $0 !== added }.flatMap(animations).isEmpty)
       let opacity = try XCTUnwrap(added.layer?.presentation()?.opacity)
       XCTAssertLessThan(opacity, 0.5)
+      // NB: It appears where it belongs, rather than come from a corner of the stack.
+      XCTAssertEqual(animations(added).filter { $0 != "opacity" }, [])
+    }
+
+    @MainActor
+    func testAViewThatUpdatesToAnotherHeightIsAnimated() {
+      let model = ConditionList(["a", "b"])
+      let stack = makeStack()
+      stack.window.contentView?.wantsLayer = true
+      stack.view.bind(items: { model.conditions }) { _ in ConditionView() } update: { view, condition in
+        view.stringValue = condition.title
+        view.constraints.forEach { $0.isActive = false }
+        view.heightAnchor.constraint(equalToConstant: condition.title == "tall" ? 80 : 20).isActive = true
+      }
+      stack.window.layoutIfNeeded()
+      settle()
+      let first = stack.view.arrangedSubviews[0]
+      XCTAssertEqual(first.frame.height, 20)
+
+      withAppKitAnimation(.linear(duration: 5)) {
+        model.conditions[1].title = "tall"
+      }
+      settle()
+
+      XCTAssertNotNil(first.layer?.animationKeys())
     }
 
     @MainActor

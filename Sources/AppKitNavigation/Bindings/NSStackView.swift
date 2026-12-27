@@ -172,6 +172,13 @@
     }
 
     func show(_ items: [Item], transaction: UITransaction) {
+      let animates = !isFirstUpdate && transaction.appKit.animation != nil
+        && !transaction.appKit.disablesAnimations
+      isFirstUpdate = false
+      if animates {
+        // NB: Before the views are updated, which may change their size as well.
+        run.finishLayout()
+      }
       var newItems: [Identifier: (item: Item, view: ItemView)] = [:]
       var views: [NSView] = []
       var duplicateIdentifiers: [Identifier] = []
@@ -195,9 +202,6 @@
           """
         )
       }
-      let animates = !isFirstUpdate && transaction.appKit.animation != nil
-        && !transaction.appKit.disablesAnimations
-      isFirstUpdate = false
       run.arrange(views, animated: animates)
     }
 
@@ -216,6 +220,10 @@
     }
   }
 
+  private struct WeakView {
+    weak var view: NSView?
+  }
+
   /// The views in a stack that a binding looks after, which follow one another.
   @MainActor
   private final class StackRun {
@@ -225,8 +233,9 @@
     private weak var stackView: NSStackView?
     private var views: [NSView] = []
     private var stretchConstraints: [ObjectIdentifier: NSLayoutConstraint] = [:]
-    /// How many other views come before these, for when the preceding view has left the stack.
-    private var position = 0
+    /// The other views that came before these the last time, for when the preceding view has left the
+    /// stack.
+    private var viewsBefore: [WeakView] = []
     private var gravity = NSStackView.Gravity.leading
 
     init(stackView: NSStackView) {
@@ -234,15 +243,19 @@
       precedingView = stackView.arrangedSubviews.last
     }
 
+    /// Lays out what is still to be laid out, which has nothing to do with the change that is about
+    /// to come, and is not animated along with it.
+    func finishLayout() {
+      withoutAnimationDuration {
+        stackView?.window?.contentView?.layoutSubtreeIfNeeded()
+      }
+    }
+
     func arrange(_ newViews: [NSView], animated: Bool) {
       guard let stackView else { return }
       guard animated, let contentView = stackView.window?.contentView else {
         place(newViews, in: stackView)
         return
-      }
-      // NB: What is still to be laid out has nothing to do with this change, and is not animated.
-      withoutAnimationDuration {
-        contentView.layoutSubtreeIfNeeded()
       }
       let addedViews = newViews.filter { newView in !views.contains { $0 === newView } }
         .map { (view: $0, alphaValue: $0.alphaValue) }
@@ -265,12 +278,17 @@
       }
       let arrangedViews = stackView.views(in: gravity)
       let otherViews = arrangedViews.filter(isOther)
+      let position: Int
       if let precedingView, let index = otherViews.firstIndex(of: precedingView) {
         position = index + 1
       } else if let index = arrangedViews.firstIndex(where: { !isOther($0) }) {
         position = index
+      } else {
+        // NB: After the nearest of them that is still there.
+        position = viewsBefore.reversed().lazy.compactMap(\.view)
+          .compactMap { otherViews.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
       }
-      position = min(position, otherViews.count)
+      viewsBefore = otherViews[..<position].map(WeakView.init)
       let newArrangedViews = otherViews[..<position] + newViews + otherViews[position...]
       views = newViews
       if !newArrangedViews.elementsEqual(arrangedViews, by: ===) {
@@ -290,7 +308,9 @@
       let previousConstraints = stretchConstraints
       stretchConstraints = [:]
       let isVertical = stackView.orientation == .vertical
-      for view in stretches ? views : [] {
+      // NB: A stack that does not hide the views it detaches takes them out of the view hierarchy.
+      //     There is nothing to constrain them to then.
+      for view in stretches ? views : [] where view.isDescendant(of: stackView) {
         let identifier = ObjectIdentifier(view)
         let attribute = isVertical ? NSLayoutConstraint.Attribute.width : .height
         let constraint: NSLayoutConstraint

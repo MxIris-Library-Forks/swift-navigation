@@ -269,15 +269,15 @@
 
     @MainActor
     func testAControllerThatLooksAfterItsChildrenIsReported() {
-      let splitViewController = NSSplitViewController()
-      _ = splitViewController.view
-      XCTExpectFailure {
-        _ = splitViewController.bind(content: { Page("page") })
-      } issueMatcher: {
-        $0.compactDescription.contains("looks after its children itself")
+      for viewController in [NSSplitViewController(), NSTabViewController()] {
+        _ = viewController.view
+        XCTExpectFailure {
+          _ = viewController.bind(content: { Page("page") })
+        } issueMatcher: {
+          $0.compactDescription.contains("looks after its children itself")
+        }
+        XCTAssertEqual(viewController.children, [])
       }
-      XCTAssertEqual(splitViewController.children, [])
-      XCTAssertEqual(splitViewController.splitViewItems, [])
     }
 
     // MARK: - Support

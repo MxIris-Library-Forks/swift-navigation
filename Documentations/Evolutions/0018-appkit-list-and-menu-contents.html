@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 列表与菜单的内容跟着模型走</title>
+<title>0018 - 列表与菜单的内容跟着模型走</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板</h1>
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0018</span></p>
+  <h1><span class="proposal-number">0018</span> 列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-appkit-list-and-menu-contents.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0018-appkit-list-and-menu-contents.md</code></dd></div>
   </dl>
 </header>
 
@@ -878,7 +878,7 @@ statusItem.menu = <span class="token-type">NSMenu</span> { [<span class="token-k
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>13 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>14 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -897,6 +897,7 @@ statusItem.menu = <span class="token-type">NSMenu</span> { [<span class="token-k
           <tr><td class="numeric">2026-12-26</td><td>大纲不用 <code>reconfigureRows(at:)</code></td><td>单元格闭包没有交回原来的视图时它会抛异常；编辑中的行已经推迟刷新，用它的好处不大。AppKitPlus 的最低版本因此不用提</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>大纲再绑一次时保持展开状态</td><td>没有上一次的标记可比，按快照重置会打开用户折叠的组</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>不需要另写使用指南或实现说明，用法在各方法的文档注释、DocC 首页与两个示例页；没有新术语</td></tr>
+          <tr><td class="numeric">2026-12-27</td><td>Implemented</td><td>用户看过后验收，合进 <code>main</code> 并推送，取号 0018</td></tr>
         </tbody>
       </table>
       </div>

@@ -1,13 +1,13 @@
-# Draft - 列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板
+# 0018 - 列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-26
-- **最后更新**: 2026-12-26
+- **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: [0004](0004-appkit-table-selection-bindings.md)、[0009](0009-appkit-more-control-bindings.md)、[0016](0016-appkit-list-and-focus-bindings.md)（选中、展开与右键菜单的绑定，本提案与它们配合）；[0011](0011-appkit-stack-navigation.md)（`AppKitPlus` trait，大纲的部分靠它）；[0017](0017-appkit-standalone-windows.md)（排在它之后）
-- **实现分支 / PR**: `appkit-list-and-menu-contents`
-- **配套文档**: 待定
+- **实现分支 / PR**: `appkit-list-and-menu-contents`，已合进 `main`
+- **配套文档**: 无（用法写在各方法的文档注释、DocC 首页与两个示例页）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -628,3 +628,4 @@ func observeRead<Value>(
 | 2026-12-26 | 大纲不用 `reconfigureRows(at:)` | 单元格闭包没有交回原来的视图时它会抛异常；编辑中的行已经推迟刷新，用它的好处不大。AppKitPlus 的最低版本因此不用提 |
 | 2026-12-26 | 大纲再绑一次时保持展开状态 | 没有上一次的标记可比，按快照重置会打开用户折叠的组 |
 | 2026-12-26 | 实现完成，待用户看过后收尾 | 不需要另写使用指南或实现说明，用法在各方法的文档注释、DocC 首页与两个示例页；没有新术语 |
+| 2026-12-27 | Implemented | 用户看过后验收，合进 `main` 并推送，取号 0018 |

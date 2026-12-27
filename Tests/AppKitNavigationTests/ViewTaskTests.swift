@@ -1,11 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
   import AppKitNavigation
-  #if compiler(<6.4)
-    // NB: Swift 6.2 treats the model's 'Observable' conformance as public, and a public
-    //     conformance needs a public import.
-    public import Observation
-  #endif
   import XCTest
 
   /// `task` runs an action while a view is on screen, in the sense of `viewDidAppear` and

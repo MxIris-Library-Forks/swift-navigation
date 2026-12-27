@@ -67,8 +67,9 @@
     ///
     /// The alert is the one that `NSAlert(error:)` makes. For an error with recovery options, such
     /// as a `RecoverableError`, it has a button for each, and the option the user chooses is
-    /// attempted once the alert has left the screen. The alert does not keep the user from quitting
-    /// the app.
+    /// attempted once the alert has left the screen, with `attemptRecovery(optionIndex:)`, or the
+    /// method of a recovery attempter that returns whether it has recovered. The alert does not keep
+    /// the user from quitting the app.
     ///
     /// While the alert is shown, another error with another description replaces it.
     ///

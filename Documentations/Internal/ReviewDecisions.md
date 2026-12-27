@@ -53,6 +53,12 @@
 - **裁决**：误报（2026-12-27）。
 - **理由**：`runModal()` 期间，菜单里的 ⌘Q 不管 `preventsApplicationTerminationWhenModal` 是真是假都没有反应；直接调用 `NSApplication.terminate(_:)` 则两种情况都会问 App。所以这个开关对阻塞式弹出没有影响，行为没有变（macOS 26.6.2 与 27.2.1 实测）。
 
+### 双击警告框的按钮，动作会跑两遍
+
+- **位置**：`Sources/AppKitNavigation/Bindings/NSAlert.swift` 的 `addButton(_:role:action:)`，与 `Navigation/Alert.swift` 里恢复按钮的动作。
+- **裁决**：误报（2026-12-27）。
+- **理由**：真鼠标双击、间隔 160 毫秒的两次点击，动作都只跑一次：第一下之后 AppKit 不再把点击交给正在收起的 sheet（macOS 26.6.2 与 27.2.1 实测）。只有代码对同一个按钮连调两次 `performClick(_:)` 才会跑两遍，与普通按钮一样。
+
 ## 暂缓处理
 
 ### 上游 `UIKitNavigation` 的 `UITextField` 选区绑定同样把 UTF-16 偏移当成字符数

@@ -203,7 +203,7 @@ class PresentationGalleryViewController: XiblessViewController<NSView>, AppKitCa
       model.record("Alert action: \(action.map { "\($0)" } ?? "cancel")")
     }
 
-    alert(error: $model.error) { [unowned self] in model.record("Alert from an error") }
+    alert(error: $model.error) { [weak self] in self?.model.record("Alert from an error") }
 
     // MARK: Modals
 

@@ -11,6 +11,7 @@
     private let isIncluded: (_ url: URL) -> Bool
     private let isTargetedDidChange: (_ isTargeted: Bool) -> Void
     private let action: (_ urls: [URL]) -> Void
+    private weak var host: NSObject?
     /// How many files the drag over the view has that are to be taken.
     private var includedURLCount = 0
     /// The files that were dropped, until the drag is over.
@@ -39,8 +40,10 @@
       fatalError("init(coder:) has not been implemented")
     }
 
-    /// Puts the view behind everything that is in `container`.
-    func attach(to container: NSView) {
+    /// Puts the view behind everything that is in `container`, for the view or window that files
+    /// are to be dropped on.
+    func attach(to container: NSView, of host: NSObject) {
+      self.host = host
       frame = container.bounds
       container.addSubview(self, positioned: .below, relativeTo: nil)
     }
@@ -113,8 +116,22 @@
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
-      // NB: A view that is taken away from under a drag is not told that the drag has left.
-      if window == nil { forgetDrag() }
+      guard window == nil, isTargeted else { return }
+      // NB: A view that is taken away from under a drag is not told that the drag has left. On the
+      //     next turn, because the window may be going away here, together with everything the
+      //     app's closure refers to. This view is gone by then as well.
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.window == nil else { return }
+        self.forgetDrag()
+      }
+    }
+
+    /// Takes the view away again, and tells the app that a drag over it has left.
+    func detach() {
+      removeFromSuperview()
+      // NB: Without a host, this happens because the host is going away. What the app's closure
+      //     refers to may be gone already.
+      if host != nil { forgetDrag() }
     }
   }
 

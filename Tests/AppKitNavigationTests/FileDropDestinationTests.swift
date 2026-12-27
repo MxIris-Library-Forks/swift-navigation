@@ -277,6 +277,38 @@
       XCTAssertTrue(view.subviews.isEmpty)
     }
 
+    // NB: The closure captures its owner weakly here. One that captures it 'unowned', as closures
+    //     that a view keeps are meant to, would crash.
+    @MainActor
+    func testTheHighlightIsNotToldOnceItsOwnerIsGone() throws {
+      for takesTheWholeWindow in [true, false] {
+        var callsWithoutOwner = 0
+        weak var weakOwner: NSWindowController?
+        try autoreleasepool {
+          let window = NSWindow(contentViewController: makeViewController())
+          window.isReleasedWhenClosed = false
+          let owner = NSWindowController(window: window)
+          weakOwner = owner
+          let isTargeted: (Bool) -> Void = { [weak owner] _ in
+            if owner == nil { callsWithoutOwner += 1 }
+          }
+          let content = try XCTUnwrap(window.contentView)
+          let container: NSView
+          if takesTheWholeWindow {
+            window.fileDropDestination(action: { _ in }, isTargeted: isTargeted)
+            container = try XCTUnwrap(content.superview)
+          } else {
+            content.fileDropDestination(action: { _ in }, isTargeted: isTargeted)
+            container = content
+          }
+          _ = try dropView(in: container).draggingEntered(Drag(["a.txt"]))
+        }
+        XCTAssertNil(weakOwner, "The window controller is kept")
+        settle()
+        XCTAssertEqual(callsWithoutOwner, 0, "whole window: \(takesTheWholeWindow)")
+      }
+    }
+
     @MainActor
     func testTheDestinationDoesNotKeepItsView() {
       weak var weakView: NSView?

@@ -158,7 +158,8 @@ class KeyboardViewController: XiblessViewController<NSView>, AppKitCaseStudy {
     }
 
     func openSelectedFruit() {
-      if let selectedFruit { openedFruit = selectedFruit }
+      // The selection stays with a fruit that the filter hides.
+      if let selectedFruit, shownFruits.contains(selectedFruit) { openedFruit = selectedFruit }
     }
 
     func removeSelectedFruit() {

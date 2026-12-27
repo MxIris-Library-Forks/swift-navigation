@@ -111,9 +111,9 @@
       _ dropView: FileDropView, in container: NSView?
     ) -> ObserveToken {
       removeBinding(to: \NSObject.appKitNavigationFileDropView)
-      if let container { dropView.attach(to: container) }
+      if let container { dropView.attach(to: container, of: self) }
       let token = ObserveToken { [weak dropView] in
-        MainActor.runOnMainThread { dropView?.removeFromSuperview() }
+        MainActor.runOnMainThread { dropView?.detach() }
       }
       observationTokens[\NSObject.appKitNavigationFileDropView] = token
       return token

@@ -477,6 +477,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
 - 操作优先 `.copy`，其次 `.generic`、`.link`，从不用 `.move`，免得来源删掉原文件。
 - 动作在前、`isTargeted` 在后，与 SwiftUI 的 `dropDestination` 相同；反过来时，不写 `where:` 的调用会把第一个尾随闭包当成过滤条件。
 - `performDragOperation` 只核对，动作放在 `concludeDragOperation`，这样动作里弹出阻塞的窗口时，拖着的图标已经收走。
+- 悬停途中视图离开窗口，AppKit 不会说拖放已离开，所以由它自己补一次 `isTargeted(false)`；放到下一轮再补，因为窗口可能正在释放，那时回调会碰到已经没了的控制器。
 - 窗口的框架视图会随 `styleMask` 换掉（例如有标题栏变成没有），之后要重新登记；写进文档注释。
 
 ## 影响
@@ -534,7 +535,7 @@ contentWindow.fileDropDestination(where: { $0.pathExtension == "xniff" }) { [uno
      - `isTargeted` 进入时为真，离开、落下、取消时为假，各一次；途中按住的键让来源不允许落下时也变假，松开再变真。
      - 松手时已经不收了，就不执行动作。
      - 窗口弹着 sheet 时不接受；里面自己接收拖放的控件优先；不挡点击。
-     - 窗口换了内容控制器仍然有效；再登记换掉前一个，移除后不再接受。
+     - 窗口换了内容控制器仍然有效；再登记换掉前一个，移除后不再接受；悬停途中移除会补一次 `isTargeted(false)`，窗口与控制器一起释放时不回调。
      - 加到会多出一栏的分栏视图上，报出来，不添加。
 6. **示例与文档** —— 三个示例页、DocC 首页、skill
    - 行为：示例能编译；新接口在 DocC 首页能找到，生成时没有新的警告。

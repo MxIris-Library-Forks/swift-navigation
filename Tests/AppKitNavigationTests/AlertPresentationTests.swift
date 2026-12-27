@@ -187,6 +187,50 @@
       XCTAssertEqual(error, Failure(text: "Second"))
     }
 
+    /// An error that is never quite the same when it is looked at again.
+    private struct UnstableFailure: LocalizedError, CustomNSError {
+      static var errorDomain: String { "Unstable" }
+      var errorUserInfo: [String: Any] {
+        [NSLocalizedDescriptionKey: "It failed, \(UUID().uuidString)", "Context": NSObject()]
+      }
+    }
+
+    @MainActor
+    func testAnErrorThatIsNeverTheSameStaysDismissed() throws {
+      let host = makeHost()
+      @UIBinding var error: UnstableFailure?
+      var dismissCount = 0
+      host.window.alert(error: $error) { dismissCount += 1 }
+      error = UnstableFailure()
+      XCTAssertTrue(waitUntil { host.window.attachedSheet != nil }, "The alert never appeared")
+
+      try XCTUnwrap(buttons(in: XCTUnwrap(host.window.attachedSheet)).first).performClick(nil)
+
+      XCTAssertTrue(waitUntil { dismissCount > 0 }, "The alert did not end")
+      spinRunLoop(for: 0.5)
+      XCTAssertNil(error)
+      XCTAssertNil(host.window.attachedSheet, "The alert came back")
+      XCTAssertEqual(dismissCount, 1)
+    }
+
+    // NB: An error may well come up while the alert for the one before is still leaving.
+    @MainActor
+    func testAnErrorSetWhileTheAlertIsLeavingIsShownNext() throws {
+      let host = makeHost()
+      @UIBinding var error: Failure? = Failure(text: "First")
+      host.window.alert(error: $error)
+      XCTAssertTrue(waitUntil { host.window.attachedSheet != nil }, "The alert never appeared")
+      let firstSheet = try XCTUnwrap(host.window.attachedSheet)
+
+      try XCTUnwrap(buttons(in: firstSheet).first).performClick(nil)
+      error = Failure(text: "Second")
+
+      XCTAssertTrue(
+        waitUntil { host.window.attachedSheet.map { self.texts(in: $0).contains("Second") } == true },
+        "The second error was lost"
+      )
+    }
+
     private struct RecoverableFailure: LocalizedError, RecoverableError {
       let recover: @MainActor @Sendable (_ optionIndex: Int) -> Void
       var errorDescription: String? { "It failed." }

@@ -30,9 +30,8 @@
     ///   - value: A closure that reads observable state and returns the value to compare.
     ///   - initial: Whether the action should also run now, with the current value as both the old
     ///     and the new one.
-    ///   - action: A closure to run when the value has changed.
-    ///   - oldValue: The value before the change.
-    ///   - newValue: The value after it.
+    ///   - action: A closure to run when the value has changed. It is given the value before the
+    ///     change and the one after it.
     /// - Returns: A token that stops the observation once cancelled.
     @MainActor
     @discardableResult

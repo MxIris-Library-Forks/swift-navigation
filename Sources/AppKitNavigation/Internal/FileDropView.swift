@@ -11,6 +11,8 @@
     private let isIncluded: (_ url: URL) -> Bool
     private let isTargetedDidChange: (_ isTargeted: Bool) -> Void
     private let action: (_ urls: [URL]) -> Void
+    /// How many files the drag over the view has that are to be taken.
+    private var includedURLCount = 0
     /// The files that were dropped, until the drag is over.
     private var droppedURLs: [URL] = []
     private var isTargeted = false {
@@ -66,32 +68,35 @@
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-      let operation = operation(for: sender)
       // NB: Behind a sheet, nothing could be shown for the files.
-      guard !operation.isEmpty, window?.attachedSheet == nil else { return [] }
-      let urls = includedURLs(of: sender)
-      guard !urls.isEmpty else { return [] }
-      sender.numberOfValidItemsForDrop = urls.count
-      isTargeted = true
+      includedURLCount = window?.attachedSheet == nil ? includedURLs(of: sender).count : 0
+      return draggingUpdated(sender)
+    }
+
+    // NB: Without looking at the files again each time the pointer moves. What the source allows is
+    //     looked at again, which the keys that the user holds decide as well.
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+      let operation = includedURLCount > 0 ? operation(for: sender) : []
+      if !operation.isEmpty { sender.numberOfValidItemsForDrop = includedURLCount }
+      isTargeted = !operation.isEmpty
       return operation
     }
 
-    // NB: Without looking at the files again each time the pointer moves. The keys the user holds
-    //     may have changed what the source allows.
-    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-      isTargeted ? operation(for: sender) : []
-    }
-
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-      isTargeted = false
+      forgetDrag()
     }
 
     override func draggingEnded(_ sender: any NSDraggingInfo) {
+      forgetDrag()
+    }
+
+    private func forgetDrag() {
+      includedURLCount = 0
       isTargeted = false
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-      isTargeted = false
+      forgetDrag()
       guard window?.attachedSheet == nil else { return false }
       // NB: What is included may have changed since the files came in.
       droppedURLs = includedURLs(of: sender)
@@ -109,7 +114,7 @@
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       // NB: A view that is taken away from under a drag is not told that the drag has left.
-      if window == nil { isTargeted = false }
+      if window == nil { forgetDrag() }
     }
   }
 

@@ -67,7 +67,7 @@
     /// ```
     ///
     /// - Parameters:
-    ///   - id: A closure that reads observable state and returns the value to compare.
+    ///   - identifier: A closure that reads observable state and returns the value to compare.
     ///   - priority: The priority of the task.
     ///   - action: The action to run.
     /// - Returns: A token that cancels the action for good once cancelled. The view controller keeps
@@ -117,7 +117,7 @@
     /// Behaves as ``AppKit/NSViewController/task(id:priority:_:)`` does.
     ///
     /// - Parameters:
-    ///   - id: A closure that reads observable state and returns the value to compare.
+    ///   - identifier: A closure that reads observable state and returns the value to compare.
     ///   - priority: The priority of the task.
     ///   - action: The action to run.
     /// - Returns: A token that cancels the action for good once cancelled. The view keeps it.

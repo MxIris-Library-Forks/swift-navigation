@@ -208,10 +208,10 @@ extension NSView {
 extension NSWindow {
     /// The view in this window that has focus, in the sense of ``AppKit/NSView/bind(focus:equals:)``.
     var appKitNavigationFocusedView: NSView? {
-        // NB: The field editor is the delegate's to speak for: a text field, or another control that
-        //     edits text the same way.
+        // NB: The field editor stands for the text field it edits. A table without views of its own
+        //     is the delegate of the editor of its cells as well, but has no focus meanwhile.
         if let fieldEditor = firstResponder as? NSText, fieldEditor.isFieldEditor {
-            return fieldEditor.delegate as? NSView
+            return fieldEditor.delegate as? NSTextField
         }
         return firstResponder as? NSView
     }

@@ -171,3 +171,9 @@
 ### transient popover 被点外部关闭时的回写
 
 - `present(style: .popover(...))` 在用户关闭时把 binding 写回 `nil`。2026-11-14 起不再依靠 AppKit 调用 `dismissViewController:`：只要 popover 关闭后 AppKit 把视图控制器移出发起者的 `presentedViewControllers`、它的窗口也不再可见，就会写回。`ViewControllerPresentationTests` 用 `NSPopover.close()` 关闭的情形有测试覆盖；点击 popover 外部触发的关闭在单元测试里没法模拟，那条路径是否也走 `close()`，还没有验证。
+
+### 阻塞式弹出的 `AlertState` 警告框现在也不挡退出，而文档只写了 sheet
+
+- **位置**：`Sources/AppKitNavigation/Bindings/NSAlert.swift` 的 `appKitNavigationLetsAppQuit()`，经 `modal(…)` 弹出时。
+- **裁决**：误报（2026-12-27）。
+- **理由**：`runModal()` 期间，菜单里的 ⌘Q 不管 `preventsApplicationTerminationWhenModal` 是真是假都没有反应；直接调用 `NSApplication.terminate(_:)` 则两种情况都会问 App。所以这个开关对阻塞式弹出没有影响，行为没有变（macOS 26.6.2 与 27.2.1 实测）。

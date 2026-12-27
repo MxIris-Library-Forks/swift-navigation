@@ -126,7 +126,57 @@
       host.window.endSheet(sheet)
     }
 
+    // NB: Which keys the user holds decides what the source allows, and may change on the way.
+    @MainActor
+    func testTheHighlightFollowsWhatTheSourceAllows() throws {
+      let view = NSView()
+      var isTargetedChanges: [Bool] = []
+      view.fileDropDestination { _ in } isTargeted: { isTargetedChanges.append($0) }
+      let dropView = try dropView(in: view)
+
+      XCTAssertEqual(dropView.draggingEntered(Drag(["a.txt"], mask: .move)), [])
+      XCTAssertEqual(isTargetedChanges, [])
+      XCTAssertEqual(dropView.draggingUpdated(Drag(["a.txt"], mask: .copy)), .copy)
+      XCTAssertEqual(isTargetedChanges, [true])
+      XCTAssertEqual(dropView.draggingUpdated(Drag(["a.txt"], mask: .move)), [])
+      XCTAssertEqual(isTargetedChanges, [true, false])
+      dropView.draggingExited(nil)
+      XCTAssertEqual(isTargetedChanges, [true, false])
+    }
+
     // MARK: - Where it is
+
+    // NB: AppKit's own search for the view to give a drag to, which nothing public runs.
+    @MainActor
+    func testAViewThatTakesFilesItselfComesFirst() throws {
+      let window = makeWindow()
+      window.fileDropDestination { _ in }
+      window.contentViewController = makeViewController(width: 240, height: 160)
+      window.orderFront(nil)
+      let content = try XCTUnwrap(window.contentView)
+      let frameView = try XCTUnwrap(content.superview)
+      let own = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+      own.registerForDraggedTypes([.fileURL])
+      content.addSubview(own)
+      let button = NSButton(title: "Button", target: nil, action: nil)
+      button.frame = NSRect(x: 120, y: 20, width: 80, height: 30)
+      content.addSubview(button)
+      let selector = NSSelectorFromString("_hitTest:dragTypes:")
+      try XCTSkipUnless(frameView.responds(to: selector))
+      typealias Search = @convention(c) (
+        NSView, Selector, UnsafeMutablePointer<NSPoint>, NSSet
+      ) -> Unmanaged<NSView>?
+      let search = unsafeBitCast(frameView.method(for: selector), to: Search.self)
+      func destination(at point: NSPoint) -> NSView? {
+        var point = point
+        let types = NSSet(object: NSPasteboard.PasteboardType.fileURL.rawValue)
+        return search(frameView, selector, &point, types)?.takeUnretainedValue()
+      }
+
+      XCTAssertIdentical(destination(at: NSPoint(x: 50, y: 50)), own)
+      XCTAssertIdentical(destination(at: NSPoint(x: 150, y: 35)), try dropView(in: frameView))
+      XCTAssertIdentical(destination(at: NSPoint(x: 200, y: 140)), try dropView(in: frameView))
+    }
 
     @MainActor
     func testTheDestinationIsBehindEverythingAndTakesNoClicks() throws {
@@ -206,6 +256,24 @@
       let token = view.fileDropDestination { _ in }
       XCTAssertEqual(view.subviews.count, 1)
       token.cancel()
+      XCTAssertTrue(view.subviews.isEmpty)
+    }
+
+    // NB: Removing the view under a drag is what tells the app that the drag has left, while the
+    //     token is being cancelled.
+    @MainActor
+    func testTheDestinationMayBeRemovedByItsOwnHighlight() throws {
+      let window = makeWindow()
+      let view = try XCTUnwrap(window.contentView)
+      var isTargetedChanges: [Bool] = []
+      view.fileDropDestination { _ in } isTargeted: { [unowned view] isTargeted in
+        isTargetedChanges.append(isTargeted)
+        view.removeFileDropDestination()
+      }
+
+      _ = try dropView(in: view).draggingEntered(Drag(["a.txt"]))
+
+      XCTAssertEqual(isTargetedChanges, [true, false])
       XCTAssertTrue(view.subviews.isEmpty)
     }
 
